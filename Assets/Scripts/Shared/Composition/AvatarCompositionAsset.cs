@@ -111,6 +111,7 @@ namespace G4Composition
                     Color32 c = colors.Length == vertices.Length ? colors[i] : new Color32(255,255,255,255);
                     int at = start + color.offset; bytes[at] = c.r; bytes[at+1] = c.g; bytes[at+2] = c.b; bytes[at+3] = c.a;
                 }
+                if (!elements.ContainsKey(5) && !elements.ContainsKey(6)) continue;
                 int weights = start + elements[5].offset, bones = start + elements[6].offset;
                 Array.Clear(bytes, weights, 16); Array.Clear(bytes, bones, 8);
                 if (skin == null) { Put(bytes, weights, ushort.MaxValue); bytes[bones] = checked((byte)bone); }

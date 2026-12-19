@@ -5,6 +5,8 @@ Shader "CharMaker/G4EventEffect"
         _MainTex ("Texture", 2D) = "white" {}
         _MaskTex ("Mask", 2D) = "white" {}
         _Color ("Color", Color) = (1,1,1,1)
+        _EditedColorEnabled ("Replace effect coloring", Float) = 0
+        _EditedColor ("Edited effect color", Color) = (1,1,1,1)
         _Gain ("Gain", Float) = 1
         _UseMask ("Use mask", Float) = 0
         _SrcBlend ("Source blend", Float) = 5
@@ -68,6 +70,7 @@ Shader "CharMaker/G4EventEffect"
             #pragma target 3.5
             #include "UnityCG.cginc"
             sampler2D _MainTex,_MaskTex,_ExtraTex,_Tex3,_Tex4,_Tex5,_HissatsuSceneColor;
+            float _EditedColorEnabled;float4 _EditedColor;
             float4 _Color,_UvRow0,_UvRow1,_MaskRow0,_MaskRow1;
             float4 _AddressModes,_MainTex_TexelSize,_MaskTex_TexelSize;
             float4 _ExtraRow0,_ExtraRow1,_ExtraTex_TexelSize,_Param0,_Param1,_Param2,_Param3,_Param4,_Param5,_Param6;
@@ -101,7 +104,7 @@ Shader "CharMaker/G4EventEffect"
                 float3 maskUv=float3((_SolidToon>.5||_Family>5.5||_UseMask>.5||_Threshold>.5||(_Family>3.5&&_Family<4.5))?v.uv1:v.uv,1);
                 o.mask=float2(dot(_MaskRow0.xyz,maskUv),dot(_MaskRow1.xyz,maskUv));
                 float3 extraUv=float3(_Threshold>.5||_Family>5.5?v.uv2:(_Family>2.5&&_Family<3.5)?v.uv1:v.uv,1);
-                o.extra=float2(dot(_ExtraRow0.xyz,extraUv),dot(_ExtraRow1.xyz,extraUv));if(_Family>6.5&&_Family<8.5)o.extra=v.uv1;o.color=(_VDisp>.5?v.controls:v.color)*_Color;
+                o.extra=float2(dot(_ExtraRow0.xyz,extraUv),dot(_ExtraRow1.xyz,extraUv));if(_Family>6.5&&_Family<8.5)o.extra=v.uv1;o.color=(_VDisp>.5?v.controls:v.color)*_Color;if(_EditedColorEnabled>.5)o.color.rgb=max(o.color.r,max(o.color.g,o.color.b));
                 o.normal=float4(UnityObjectToWorldNormal(v.normal),v.uv3.x);
                 o.view=float4(UnityWorldSpaceViewDir(mul(unity_ObjectToWorld,v.vertex).xyz),v.uv3.y);
                 o.alpha=v.color.a;o.rawUv=float4(v.uv,v.uv4);o.flowUv=v.uv5;o.controls=v.controls;o.screen=ComputeGrabScreenPos(o.vertex);return o;
@@ -123,7 +126,7 @@ Shader "CharMaker/G4EventEffect"
             float4 ExtraLookup(float2 uv){
                 return tex2D(_ExtraTex,float2(Address(uv.x,_ExtraAddressU,_ExtraTex_TexelSize.x),Address(uv.y,_ExtraAddressV,_ExtraTex_TexelSize.y)));
             }
-            float4 frag(Output i):SV_Target {
+            float4 NativeFrag(Output i):SV_Target {
                 float2 uv=float2(Address(i.uv.x,_AddressModes.x,_MainTex_TexelSize.x),Address(i.uv.y,_AddressModes.y,_MainTex_TexelSize.y));
                 float2 mask=float2(Address(i.mask.x,_AddressModes.z,_MaskTex_TexelSize.x),Address(i.mask.y,_AddressModes.w,_MaskTex_TexelSize.y));
                 if(_SolidToon>.5){
@@ -336,6 +339,7 @@ Shader "CharMaker/G4EventEffect"
                 }
                 float4 c=tex2D(_MainTex,uv)*i.color;c.rgb*=_Gain;c.a*=lerp(1,tex2D(_MaskTex,mask).r,_UseMask);return c;
             }
+            float4 frag(Output i):SV_Target {float4 c=NativeFrag(i);if(_EditedColorEnabled>.5)c.rgb=max(c.r,max(c.g,c.b))*_EditedColor.rgb;return c;}
             ENDCG
         }
     }

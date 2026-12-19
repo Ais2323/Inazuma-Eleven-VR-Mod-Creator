@@ -8,20 +8,27 @@ using UnityEngine;
 [Serializable]
 public sealed class HissatsuMakerDocument
 {
-    public int version=2;
+    public int version=3;
     public uint sourceSkillId;
     public string sourceResource;
     public bool isNew,alternateAnimation;
     public bool sellInShop,freeInShop;
     public int shopPrice=1;
+    // Optional stable manual inventory number for a framework collision override.
+    // Zero assigns once from the mod/skill key and persists it in the export registry.
+    public int manualCatalogNumber;
     public string newKey;
+    public bool hasGameplaySettings;
+    public HissatsuGameplaySettings gameplay=new();
     public List<HissatsuLocalizedInfo> info=new();
     public List<HissatsuClipSequence> sequences=new();
     internal void Validate()
     {
-        if((version!=1&&version!=2)||sourceSkillId==0||string.IsNullOrEmpty(sourceResource)||info==null||sequences==null)
+        if((version!=1&&version!=2&&version!=3)||sourceSkillId==0||string.IsNullOrEmpty(sourceResource)||info==null||sequences==null)
             throw new InvalidDataException("Invalid HissatsuMaker document.");
         if(shopPrice<1)throw new InvalidDataException("Shop price must be at least 1; use the free option for a zero price.");
+        if(manualCatalogNumber<0||manualCatalogNumber>65535)throw new InvalidDataException("Invalid manual catalog number.");
+        if(hasGameplaySettings){if(gameplay==null)throw new InvalidDataException("Missing technique settings.");gameplay.Validate();}
         if(isNew&&string.IsNullOrWhiteSpace(newKey))throw new InvalidDataException("Missing new skill key.");
         if(info.Any(i=>i==null||string.IsNullOrEmpty(i.locale))||info.Select(i=>i.locale).Distinct().Count()!=info.Count)
             throw new InvalidDataException("Invalid or duplicate skill locales.");
@@ -34,21 +41,46 @@ public sealed class HissatsuMakerDocument
         var doc=JsonUtility.FromJson<HissatsuMakerDocument>(File.ReadAllText(path));
         if(doc==null)throw new InvalidDataException("Empty HissatsuMaker document.");doc.Validate();doc.Upgrade();return doc;
     }
-    internal void Upgrade(){version=2;foreach(var sequence in sequences)foreach(var clip in sequence.clips)if(string.IsNullOrEmpty(clip.instanceId))clip.instanceId=Guid.NewGuid().ToString("N");}
+    internal void Upgrade(){version=3;foreach(var sequence in sequences)foreach(var clip in sequence.clips)if(string.IsNullOrEmpty(clip.instanceId))clip.instanceId=Guid.NewGuid().ToString("N");}
     internal void Write(string path){Validate();Upgrade();File.WriteAllText(path,JsonUtility.ToJson(this,true),new UTF8Encoding(false));}
+}
+[Serializable]
+public sealed class HissatsuGameplaySettings
+{
+    public int category,powerMin,powerMax,tp;
+    public bool hasElement;
+    public int element;
+    public bool hasGrowth,hasFoulRate,hasParticipants;
+    public int growthType,foulRate,participants=1;
+    public uint partner1,partner2,partner3;
+    public uint effectFlags;
+    public float cooldown;
+    internal void Validate()
+    {
+        if(hasElement&&(element<0||element>5))throw new InvalidDataException("Invalid technique element.");
+        if(hasGrowth&&(growthType<0||growthType>7)||hasFoulRate&&(foulRate<0||foulRate>100)||hasParticipants&&(participants<1||participants>4))throw new InvalidDataException("Invalid growth type, foul rate or participant count.");
+        if(category<0||category>3||powerMin<0||powerMax<powerMin||powerMax>ushort.MaxValue||tp<0||tp>byte.MaxValue||float.IsNaN(cooldown)||float.IsInfinity(cooldown)||cooldown<0)
+            throw new InvalidDataException("Invalid technique category, power, TP or cooldown.");
+    }
+    internal HissatsuGameplaySettings Copy()=>JsonUtility.FromJson<HissatsuGameplaySettings>(JsonUtility.ToJson(this));
 }
 [Serializable]
 public sealed class HissatsuLocalizedInfo { public string locale,name,description; }
 [Serializable]
 public sealed class HissatsuMotionClip
 {
+    public bool hasEffects;
+    public EffectMakerDocument effects;
+    public MotionMakerDocument authoredMotion;
+    public bool customMotion;
+    public bool IsAuthored=>customMotion;
     public int sourceIndex,startFrame,endFrame;
     public string motion,instanceId,sourceEvent,sourceResource,assignedModel,assignedPath;
     public uint sourceSkillId;
     public bool neutralIncomingBall;
     internal string EventFor(string fallback)=>string.IsNullOrEmpty(sourceEvent)?fallback:sourceEvent;
     internal HissatsuMotionClip Copy()=>JsonUtility.FromJson<HissatsuMotionClip>(JsonUtility.ToJson(this));
-    internal float Duration=>(endFrame-startFrame)/60f;
+    internal float Duration=>hasEffects?effects.motion.Duration:IsAuthored?authoredMotion.Duration:(endFrame-startFrame)/60f;
 }
 // A playlist references original event intervals. Reordering never rewrites
 // absolute native commands, animations or attachments, including reused motions.
@@ -63,8 +95,10 @@ public sealed class HissatsuClipSequence
     };
     internal void Validate()
     {
-        if(clips==null||clips.Any(c=>c==null||c.sourceIndex<0||string.IsNullOrEmpty(c.motion)||c.endFrame<=c.startFrame||c.startFrame<0))
+        if(clips==null||clips.Any(c=>c==null||!c.IsAuthored&&(c.sourceIndex<0||string.IsNullOrEmpty(c.motion)||c.endFrame<=c.startFrame||c.startFrame<0)))
             throw new InvalidDataException("Invalid motion playlist: "+eventName);
+        foreach(var c in clips.Where(c=>c.IsAuthored)){if(c.authoredMotion==null)throw new InvalidDataException("Missing authored motion.");c.authoredMotion.Validate();}
+        foreach(var c in clips.Where(c=>c.hasEffects)){if(c.effects==null)throw new InvalidDataException("Missing effect workspace.");c.effects.Validate();}
         var ids=clips.Where(c=>!string.IsNullOrEmpty(c.instanceId)).Select(c=>c.instanceId).ToArray();
         if(ids.Distinct().Count()!=ids.Length)throw new InvalidDataException("Duplicate motion instance: "+eventName);
     }
@@ -73,6 +107,7 @@ public sealed class HissatsuClipSequence
         Validate();if(eventName!=ev.Name)throw new InvalidDataException("Wrong playlist event.");
         var sources=new Dictionary<string,HissatsuEvent>{{ev.Name,ev}};
         foreach(var clip in clips){
+            if(clip.IsAuthored)continue;
             string name=clip.EventFor(ev.Name);
             if(!sources.TryGetValue(name,out var source))sources[name]=source=HissatsuEvent.Read(name);
             if(clip.sourceIndex>=source.Cuts.Count)throw new InvalidDataException("Missing source motion: "+name);

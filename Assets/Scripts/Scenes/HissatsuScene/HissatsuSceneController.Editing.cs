@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -32,6 +32,7 @@ public sealed partial class HissatsuSceneController
 
     void InitializeEditing()
     {
+        InitializeInfoSettings();
         if(clipTemplate!=null)clipTemplate.SetActive(false);
         if(clipAddButton!=null)clipAddButton.onClick.AddListener(OpenClipPicker);
         InitializeClipPicker();
@@ -69,8 +70,10 @@ public sealed partial class HissatsuSceneController
         if(addButton!=null)addButton.interactable=settings!=null&&!settings.isNew;
         if(saveButton!=null)saveButton.interactable=settings!=null;
         if(clipAddButton!=null)clipAddButton.interactable=settings!=null;
+        if(importMotionButton!=null)importMotionButton.interactable=settings!=null&&Sequence!=null;
         if(loadButton!=null)loadButton.interactable=catalog!=null;
         RefreshShopControls();
+        RefreshInfoSettings();
     }
     void RefreshShopControls()
     {
@@ -112,16 +115,18 @@ public sealed partial class HissatsuSceneController
         for(int i=0;i<modes.Count;i++)modes[i].interactable=(i!=editorMode||addingClip)&&(i==0||selectedClip>=0);
         if(infoPanel!=null)infoPanel.SetActive(editorMode==0&&!addingClip);
         if(clipPanel!=null)clipPanel.SetActive(editorMode>0&&selectedClip>=0&&!addingClip);
-        if(clipSelectionText!=null)clipSelectionText.text=selectedClip>=0&&Sequence!=null?Sequence.clips[selectedClip].motion+"\n"+LocalizationManager.GetText("HissatsuClipEditingPending",gameObject.scene.name):"";
+        if(clipSelectionText!=null)clipSelectionText.text=selectedClip>=0&&Sequence!=null?Sequence.clips[selectedClip].motion+"\n"+LocalizationManager.GetText("MotionEdit",gameObject.scene.name):"";
         if(clipPickerPanel!=null)clipPickerPanel.SetActive(addingClip);
         if(!addingClip&&clipSkillPicker!=null)clipSkillPicker.Close();
         if(removeClipButton!=null)removeClipButton.interactable=selectedClip>=0&&!addingClip;
+        if(editMotionButton!=null)editMotionButton.interactable=selectedClip>=0&&!addingClip;
+        if(editEffectsButton!=null)editEffectsButton.interactable=selectedClip>=0&&!addingClip;
         for(int i=0;i<clipRows.Count;i++)clipRows[i].transform.Find("GroupButton").GetComponent<Button>().interactable=i!=selectedClip;
     }
     public void OnClickAdd()
     {
         if(settings==null||settings.isNew)return;
-        settings.isNew=true;settings.newKey=Guid.NewGuid().ToString("N");RefreshInfo();UpdateButtons();
+        settings.isNew=true;settings.newKey=Guid.NewGuid().ToString("N");var gameplay=EditableGameplay();if(gameplay!=null){if(!gameplay.hasParticipants)gameplay.participants=selected.Gameplay.participants;gameplay.hasParticipants=true;gameplay.partner1=gameplay.partner2=gameplay.partner3=0;}RefreshInfo();UpdateButtons();
     }
     internal HissatsuMakerDocument CreateDocument()
     {
@@ -154,7 +159,7 @@ public sealed partial class HissatsuSceneController
         if(doc.alternateAnimation&&string.IsNullOrEmpty(entry.AlternateEvent))throw new InvalidDataException("Saved alternate animation is unavailable.");
         foreach(var sequence in doc.sequences){
             if(sequence.eventName!=entry.Event&&sequence.eventName!=entry.AlternateEvent)throw new InvalidDataException("Saved event does not belong to this skill.");
-            foreach(var clip in sequence.clips.Where(c=>!string.IsNullOrEmpty(c.sourceEvent))){
+            foreach(var clip in sequence.clips.Where(c=>!c.IsAuthored&&!string.IsNullOrEmpty(c.sourceEvent))){
                 var source=catalog.Entries.FirstOrDefault(e=>e.Id==clip.sourceSkillId&&e.Resource==clip.sourceResource);
                 if(source==null||clip.sourceEvent!=source.Event&&clip.sourceEvent!=source.AlternateEvent||(clip.assignedModel??"")!=(source.AssignedModel??"")||(clip.assignedPath??"")!=(source.AssignedPath??""))
                     throw new InvalidDataException("Missing or invalid imported motion source: "+clip.sourceResource);

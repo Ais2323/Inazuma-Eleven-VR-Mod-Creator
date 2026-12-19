@@ -8,7 +8,7 @@ using UnityEngine;
 
 internal sealed class HissatsuActor
 {
-    internal readonly GameObject Root;
+    internal readonly GameObject Root;internal string ResourcePath;
     internal readonly G4Skeleton Rig;
     internal readonly Matrix4x4[] Pose;
     readonly Matrix4x4[] inverse,rest,local,matrices,skin;
@@ -33,6 +33,28 @@ internal sealed class HissatsuActor
     readonly Dictionary<string,Texture2D> effectTextures=new(StringComparer.OrdinalIgnoreCase);
     internal readonly List<string> Warnings=new();
     sealed class Skin { internal Mesh Mesh; internal Renderer Renderer; internal Vector3[] Vertices,Normals,Output,OutputNormals; internal G4ModelParser.Part Part; internal int[] Palette; internal Vector4[] OutputTangents; internal int Rigid,Billboard; internal bool Drawable=true; }
+    internal sealed class EffectVisual {internal string Id,Label;internal Renderer Renderer;internal Vector3 Position,Scale;internal Quaternion Rotation;internal ParticleSystem Particle;internal int PivotBone=-1;internal int[] BoneIndices;internal readonly Dictionary<string,Matrix4x4> BonePose=new();}
+    List<EffectVisual> effectVisuals;
+    internal IReadOnlyList<EffectVisual> EffectVisuals {
+        get {
+            if(effectVisuals!=null)return effectVisuals;
+            effectVisuals=new();
+            for(int i=0;i<skins.Count;i++){var skin=skins[i];var t=skin.Renderer.transform;effectVisuals.Add(new EffectVisual{Id="mesh:"+i,Label=skin.Part.Name+" ["+skin.Part.SourceMeshIndex+"]",Renderer=skin.Renderer,PivotBone=skin.Rigid,BoneIndices=EffectBoneIndices(skin),Position=t.localPosition,Rotation=t.localRotation,Scale=t.localScale});}
+            var particles=Root.GetComponentsInChildren<ParticleSystem>(true);for(int i=0;i<particles.Length;i++){var ps=particles[i];var t=ps.transform;effectVisuals.Add(new EffectVisual{Id="particle:"+i,Label=ps.name,Renderer=ps.GetComponent<Renderer>(),Particle=ps,BoneIndices=Array.Empty<int>(),Position=t.localPosition,Rotation=t.localRotation,Scale=t.localScale});}
+            return effectVisuals;
+        }
+    }
+    internal Vector3 EffectPivot(EffectVisual visual){if(visual.PivotBone>=0&&visual.PivotBone<Pose.Length)return Pose[visual.PivotBone].GetColumn(3);return visual.Renderer.GetComponent<MeshFilter>()?.sharedMesh?.bounds.center??Vector3.zero;}
+    int[] EffectBoneIndices(Skin skin){
+        var indices=new HashSet<int>();foreach(int index in skin.Palette??new[]{skin.Rigid}){int at=index;while(at>=0&&at<Rig.Names.Length&&indices.Add(at)){int parent=Rig.Parents[at];if(parent==at)break;at=parent;}}return indices.OrderBy(i=>i).ToArray();
+    }
+    Matrix4x4[] effectMatrices,effectPose;bool[] effectAnimated;Vector3[] effectPosition,effectScale;Quaternion[] effectRotation;
+    internal Dictionary<string,Matrix4x4> ApplyEffectBones(EffectVisual visual,MotionObject source,float frame,Camera camera){
+        if(effectMatrices==null){effectMatrices=new Matrix4x4[matrices.Length];effectPose=new Matrix4x4[Pose.Length];effectAnimated=new bool[animated.Length];effectPosition=new Vector3[animated.Length];effectRotation=new Quaternion[animated.Length];effectScale=new Vector3[animated.Length];}Array.Copy(matrices,effectMatrices,matrices.Length);Array.Copy(Pose,effectPose,Pose.Length);Array.Copy(animated,effectAnimated,animated.Length);Array.Copy(animatedPosition,effectPosition,animated.Length);Array.Copy(animatedRotation,effectRotation,animated.Length);Array.Copy(animatedScale,effectScale,animated.Length);
+        try{ApplyMotionPose(source,frame,false);if(visual.Particle==null){UpdateMeshes(null,visual.Renderer);ApplyBillboards(camera,visual.Renderer);}foreach(var bone in source.bones)visual.BonePose[bone.name]=Pose[Rig.ByHash[G4TextureParser.Crc32(bone.name)]];return visual.BonePose;}
+        finally{Array.Copy(effectMatrices,matrices,matrices.Length);Array.Copy(effectPose,Pose,Pose.Length);Array.Copy(effectAnimated,animated,animated.Length);Array.Copy(effectPosition,animatedPosition,animatedPosition.Length);Array.Copy(effectRotation,animatedRotation,animatedRotation.Length);Array.Copy(effectScale,animatedScale,animatedScale.Length);}
+    }
+    internal void ResetEffectVisuals(){if(effectVisuals==null)return;foreach(var item in effectVisuals){var t=item.Renderer.transform;t.SetLocalPositionAndRotation(item.Position,item.Rotation);t.localScale=item.Scale;}}
     static readonly Matrix4x4 Mirror=Matrix4x4.Scale(new Vector3(1,1,-1));
     static G4Skeleton ReadRig(byte[] bytes,string path)
     {
@@ -313,6 +335,21 @@ internal sealed class HissatsuActor
         for(int i=0;i<local.Length;i++)Build(i);
         UpdateMeshes(null);
     }
+    internal MotionKey[] CaptureLocalPose()=>matrices.Select(m=>new MotionKey{position=m.GetColumn(3),rotation=m.rotation,scale=m.lossyScale}).ToArray();
+    internal MotionKey[] RestLocalPose()=>local.Select(m=>new MotionKey{position=m.GetColumn(3),rotation=m.rotation,scale=m.lossyScale}).ToArray();
+    internal void ApplyMotionPose(MotionObject source,float frame,bool updateMeshes=true)
+    {
+        for(int i=0;i<local.Length;i++){
+            var p=source.Pose(Rig.Names[i],frame);var bone=source.bones.FirstOrDefault(b=>b.name==Rig.Names[i]);
+            animated[i]=bone!=null;
+            if(bone==null){matrices[i]=local[i];continue;}
+            animatedPosition[i]=p.position;animatedRotation[i]=p.rotation;animatedScale[i]=p.scale;
+            matrices[i]=Matrix4x4.TRS(p.position,p.rotation,p.scale);
+        }
+        Array.Clear(done,0,done.Length);
+        void Build(int i){if(done[i])return;int parent=Rig.Parents[i];if(parent>=0&&parent<local.Length&&parent!=i){Build(parent);Pose[i]=Compose(parent,i);}else Pose[i]=matrices[i];done[i]=true;}
+        for(int i=0;i<local.Length;i++)Build(i);if(updateMeshes)UpdateMeshes(null);
+    }
     Matrix4x4 Compose(int parent,int child)
     {
         var full=Pose[parent];if(!cumulativeScale)return full*matrices[child];
@@ -340,7 +377,7 @@ internal sealed class HissatsuActor
     }
     // Native material +0x0D and G4SK bone flags opt into camera-facing
     // placement. Rebuild from this frame's animation every time (no accumulation).
-    internal void ApplyBillboards(Camera camera)
+    internal void ApplyBillboards(Camera camera,Renderer only=null)
     {
         if(!billboardBones.Any(mode=>mode!=0)&&!skins.Any(item=>item.Billboard!=0))return;
         var cameraLocal=Root.transform.worldToLocalMatrix*camera.transform.localToWorldMatrix;
@@ -352,7 +389,7 @@ internal sealed class HissatsuActor
             done[i]=true;
         }
         for(int i=0;i<Pose.Length;i++)Build(i);
-        UpdateMeshes(cameraLocal);
+        UpdateMeshes(cameraLocal,only);
     }
     static Matrix4x4 Billboard(Matrix4x4 placement,int mode,Matrix4x4 camera)
     {
@@ -370,10 +407,11 @@ internal sealed class HissatsuActor
         SetAxis(0,x);SetAxis(1,y);SetAxis(2,z);
         return Mirror*m*Mirror;
     }
-    void UpdateMeshes(Matrix4x4? camera)
+    void UpdateMeshes(Matrix4x4? camera,Renderer only=null)
     {
         for(int i=0;i<Pose.Length;i++)skin[i]=Pose[i]*inverse[i];
         foreach(var item in skins){
+            if(only!=null&&item.Renderer!=only)continue;
             var rigid=item.Rigid>=0?skin[item.Rigid]:Matrix4x4.identity;
             if(camera.HasValue&&item.Billboard!=0&&item.Palette==null){
                 var placed=item.Rigid>=0?Pose[item.Rigid]:Matrix4x4.identity;
@@ -485,7 +523,7 @@ internal sealed class HissatsuActor
         rowU=new Vector4(a,-b,b-a*offsetU-b*offsetV,rowU.w);
         rowV=new Vector4(-c,d,1-d+c*offsetU+d*offsetV,rowV.w);
     }
-    internal static HissatsuActor Demo(string name,Transform parent)
+    internal static HissatsuActor Demo(string name,Transform parent,string characterId="c01000010")
     {
         var body=new UniformCatalog().Body;var rig=NativeBodyShape.Skeleton(body);
         var actor=new HissatsuActor(name,rig,parent,cumulativeScale:true);
@@ -493,7 +531,7 @@ internal sealed class HissatsuActor
             string directory=Path.Combine(DumpDataManager.CommonPath,"gamedata","character");
             var bases=CfgTable.Read(File.ReadAllBytes(CharacterIdentityCatalog.Find(directory,"chara_base_")),"Demo character");
             var models=CfgTable.Read(File.ReadAllBytes(CharacterIdentityCatalog.Find(directory,"chara_model_")),"Demo model");
-            var character=bases.Rows.Single(r=>r.Name=="CHARA_BASE_INFO"&&r.Text(1)=="c01000010");
+            var character=bases.Rows.Single(r=>r.Name=="CHARA_BASE_INFO"&&r.Text(1)==characterId);
             var model=models.Rows.Single(r=>r.Name=="CHARA_MODEL_INFO"&&r.UInt(0)==character.UInt(6));
             uint rgba=model.UInt(16);
             var skinColor=new Color((rgba>>24)/255f,((rgba>>16)&255)/255f,((rgba>>8)&255)/255f,(rgba&255)/255f);
@@ -514,7 +552,7 @@ internal sealed class HissatsuActor
                 .Skip(checked((int)reference.Int(0))).Take(checked((int)reference.Int(1)))
                 .SingleOrDefault(r=>r.Int(2)==family)??throw new InvalidDataException("Missing demo shoes for skeleton family "+family);
             actor.LoadModel(shoes.Text(0),shoes.Text(1));
-            string face=CharacterMakerBatchExporter.FindFaceModel("c01000010");actor.LoadModel(Path.Combine("_face",face));
+            string face=CharacterMakerBatchExporter.FindFaceModel(characterId);actor.LoadModel(Path.Combine("_face",face));
             return actor;
         }catch{CharacterManager.DestroyRuntimeObject(actor.Root);throw;}
     }
@@ -540,7 +578,7 @@ internal sealed class HissatsuActor
         G4Skeleton rig;
         if(blocks.TryGetValue("G4SK",out var sk))rig=ReadRig(sk,path);
         else {string stem=Path.GetFileNameWithoutExtension(path);string candidate=Path.Combine(DumpDataManager.CommonPath,"chr",stem,stem+".g4sk");rig=ReadRig(File.ReadAllBytes(candidate),candidate);}
-        var actor=new HissatsuActor(name,rig,parent,cumulativeScale:cumulativeScale);
+        var actor=new HissatsuActor(name,rig,parent,cumulativeScale:cumulativeScale){ResourcePath=path};
         try{
             if(metadata!=null)actor.LoadGeometry(path,metadata,geometry,null,null);
             if(blocks.TryGetValue("G4MT",out var motion))actor.EmbeddedMotion=G4AnimationBank.Read(motion,path+"/G4MT");

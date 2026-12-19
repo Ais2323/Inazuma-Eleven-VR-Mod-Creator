@@ -45,7 +45,7 @@ internal static class UniformFbxWriter
     static void Put(byte[] bytes, int at, ushort value) => BitConverter.GetBytes(value).CopyTo(bytes, at);
     static void Bounds(byte[] bytes, int at, UnityEngine.Bounds bounds) { var p = bounds.min; var q = bounds.max; foreach (float value in new[] { p.x, p.y, -q.z, q.x, q.y, -p.z }) { BitConverter.GetBytes(value).CopyTo(bytes, at); at += 4; } }
 
-    internal static Result Build(byte[] metadata, byte[] geometry, UniformFbxModel settings, G4Skeleton rig, Func<int, bool> scope = null)
+    internal static Result Build(byte[] metadata, byte[] geometry, UniformFbxModel settings, G4Skeleton rig, Func<int, bool> scope = null, Color32[] vertexColors = null)
     {
         settings?.Validate(); var source = settings == null ? null : UniformFbxReader.Read(settings);
         var b = new G4ModelParser.Binary(metadata, "Uniform FBX template"); int count = b.U16(0x20), table = b.U16(4), cursor = table + count * 0x50;
@@ -81,6 +81,7 @@ internal static class UniformFbxWriter
                 }
                 source.BindMesh(settings, rig, slot, out var mesh, out var hashes, out var weights);
                 try {
+                    if(vertexColors != null && vertexColors.Length == mesh.vertexCount) mesh.colors32 = vertexColors;
                     var skin = owner.AddComponent<AvatarMeshSkin>(); skin.Hashes = hashes; skin.Weights = weights;
                     AvatarCompositionAsset.EncodeMesh(raw, layouts[raw.Layout], mesh, Matrix4x4.identity, rig.Hashes[0], skin);
                     Put(raw.Record, 0x3a, checked((ushort)palette.Count)); Put(raw.Record, 0x3c, checked((ushort)(0x100 | raw.Palette.Length))); Put(raw.Record, 0x38, (ushort)0);

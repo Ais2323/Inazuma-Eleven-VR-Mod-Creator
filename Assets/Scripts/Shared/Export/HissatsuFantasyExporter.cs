@@ -43,14 +43,25 @@ internal static class HissatsuFantasyExporter
         var docs=documents?.ToArray()??Array.Empty<HissatsuMakerDocument>();if(docs.Length==0)return;
         var catalog=new HissatsuCatalog();var nativeIds=new HashSet<uint>(catalog.Entries.Select(e=>e.Id));
         var keys=new HashSet<string>(StringComparer.Ordinal);var replacements=new HashSet<uint>();var generated=new HashSet<uint>();
-        var techniques=new StringBuilder("schema = \"VRFW.technique/3\"\n");
-        var animations=new StringBuilder("schema = \"VRFW.anim/2\"\nowner = \"match\"\n");
-        var shop=new StringBuilder("schema = \"VRFW.shop/2\"\n\n[[edit]]\ntarget = \"InazumaFantasy.technique_shop\"\nif_mod = \"InazumaFantasy\"\n");
+        var techniques=new StringBuilder("type = \"VRFW.Hissatsu\"\nschema = 3\n");
+        var animations=new StringBuilder("type = \"VRFW.Animation\"\nschema = 2\nowner = \"match\"\n");
+        var shop=new StringBuilder("type = \"VRFW.Shop\"\nschema = 2\n\n[[edit]]\ntarget = \"VictoryRoadDeluxe.Shop.Technique_Shop\"\nif_mod = \"VictoryRoadDeluxe\"\n");
         bool hasShop=false;
-        var sounds=new StringBuilder("schema = \"VRFW.sound/1\"\n");
+        var freeTechniques=new List<string>();
+        var sounds=new StringBuilder("type = \"VRFW.Sound\"\nschema = 2\n");
         bool hasSounds=false;
         var soundCues=new Dictionary<string,string>(StringComparer.Ordinal);
+        var manualPins=new StringBuilder("type = \"VRFW.Framework.NumberPins\"\nschema = 1\nspace = \"item_catalog\"\n\n[numbers]\n");
+        var pinRequests=new Dictionary<string,int>(StringComparer.Ordinal);
+        foreach(var doc in docs){
+            doc.Validate();if(!doc.isNew)continue;
+            string pinKey=FantasyManualCatalogNumbers.Key(modNamespace,"skill_"+Token("new:"+doc.newKey));
+            if(pinRequests.ContainsKey(pinKey))throw new InvalidDataException("Duplicate new skill save: "+doc.newKey);
+            pinRequests.Add(pinKey,doc.manualCatalogNumber);
+        }
+        var manualNumbers=FantasyManualCatalogNumbers.Allocate(pinRequests,root);
         var nativeTracks=new HissatsuNativeTracks();
+        var authored=new HissatsuAuthoredExport(root,modNamespace);var authoredEvents=new HashSet<string>(StringComparer.Ordinal);
         string SoundCue(string ev){
             if(soundCues.TryGetValue(ev,out var cached))return cached;
             string path=Path.Combine(DumpDataManager.CommonPath,"event_cfg","snd",ev+"_snd.cfg.bin");
@@ -68,13 +79,19 @@ internal static class HissatsuFantasyExporter
             string token=Token(doc.isNew?"new:"+doc.newKey:"replace:"+source.Resource);
             if(!keys.Add(token)||!doc.isNew&&!replacements.Add(source.Id))throw new InvalidDataException("Duplicate skill save or replacement: "+source.Resource);
             string key="skill_"+token,qualified=modNamespace+"."+key;
+            if(doc.isNew){
+                // The framework's manual allocation key includes both its owner and
+                // the qualified technique key, as reported by the number registry.
+                string pinKey=FantasyManualCatalogNumbers.Key(modNamespace,key);
+                manualPins.Append(Q(pinKey)).Append(" = ").Append(manualNumbers[pinKey]).Append('\n');
+            }
             if(doc.isNew){uint id=G4TextureParser.Crc32Utf8(qualified);if(nativeIds.Contains(id)||!generated.Add(id))throw new InvalidDataException("Generated skill ID collision: "+qualified);}
             uint nameId=G4TextureParser.Crc32Utf8(qualified+"_name"),descId=G4TextureParser.Crc32Utf8(qualified+"_description");
             if(!generated.Add(nameId)||!generated.Add(descId))throw new InvalidDataException("Generated skill text ID collision: "+qualified);
             foreach(var sequence in doc.sequences){
                 if(sequence.eventName!=source.Event&&sequence.eventName!=source.AlternateEvent)throw new InvalidDataException("Playlist does not belong to skill: "+sequence.eventName);
                 sequence.ValidateSource(HissatsuEvent.Read(sequence.eventName));
-                foreach(var clip in sequence.clips.Where(c=>!string.IsNullOrEmpty(c.sourceEvent))){
+                foreach(var clip in sequence.clips.Where(c=>!c.IsAuthored&&!c.hasEffects&&!string.IsNullOrEmpty(c.sourceEvent))){
                     var owner=catalog.Entries.FirstOrDefault(e=>e.Id==clip.sourceSkillId&&e.Resource==clip.sourceResource);
                     if(owner==null||(clip.sourceEvent!=owner.Event&&clip.sourceEvent!=owner.AlternateEvent)||
                         (clip.assignedModel??"")!=(owner.AssignedModel??"")||(clip.assignedPath??"")!=(owner.AssignedPath??""))
@@ -88,8 +105,10 @@ internal static class HissatsuFantasyExporter
                 string local="anim_"+token+"_"+suffix;
                 var skeleton=sequence.clips.Select(c=>HissatsuEvent.Read(c.EventFor(native))).Append(HissatsuEvent.Read(native))
                     .OrderByDescending(ParticipantCount).First();
-                int seats=ParticipantCount(skeleton);
+                int seats=Math.Max(ParticipantCount(skeleton),sequence.clips.Where(c=>c.IsAuthored||c.hasEffects).Select(c=>(c.hasEffects?c.effects.motion:c.authoredMotion).objects.Count(o=>o.kind==MotionObjectKind.Character)).DefaultIfEmpty(1).Max());
+                bool hasAuthored=sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
                 animations.Append("\n[[event]]\nname = ").Append(Q(local)).Append("\nfrom = ").Append(Q(skeleton.Name)).Append('\n');
+                if(authoredId!=null)animations.Append("id = ").Append(Q(authoredId)).Append('\n');
                 users=Math.Max(users,seats);
                 animations.Append("seats = ").Append(seats).Append('\n');
                 var assigned=sequence.clips.Select(c=>c.assignedModel).Append(source.AssignedModel).Where(s=>!string.IsNullOrEmpty(s)).Distinct().OrderBy(s=>s,StringComparer.Ordinal).ToArray();
@@ -101,28 +120,44 @@ internal static class HissatsuFantasyExporter
                     sounds.Append("\n[[sfx]]\nadd = ").Append(Q(cue)).Append("\nfrom = ").Append(Q(baseCue)).Append("\nbank = \"waza_stream\"\nsegments = [\n");
                     foreach(var clip in sequence.clips){
                         string sourceCue=SoundCue(clip.EventFor(native));
-                        if(sourceCue==null)sounds.Append("  { silence = ").Append(clip.endFrame-clip.startFrame).Append(" },\n");
-                        else sounds.Append("  { cue = ").Append(Q(sourceCue)).Append(", frames = [").Append(clip.startFrame).Append(", ").Append(clip.endFrame-1).Append("], bank = \"waza_stream\" },\n");
+                        if(sourceCue==null)sounds.Append("  { silence = ").Append((int)Math.Round(clip.Duration*60)).Append(" },\n");
+                        else sounds.Append("  { cue = ").Append(Q(sourceCue)).Append(", frames = [").Append(clip.startFrame).Append(", ").Append((clip.IsAuthored||clip.hasEffects?clip.startFrame+(int)Math.Round(clip.Duration*60)-1:clip.endFrame-1)).Append("], bank = \"waza_stream\" },\n");
                     }
                     sounds.Append("]\n");hasSounds=true;
                 }
                 animations.Append("cuts = [\n");
-                foreach(var clip in sequence.clips){
+                string authoredSlot=skeleton.Cuts.First().Name;
+                int clipIndex=0;foreach(var clip in sequence.clips){
+                    string outputCut="c"+((++clipIndex)*10).ToString("D4");
+                    if(clip.IsAuthored||clip.hasEffects){
+                        var doc=clip.hasEffects?clip.effects.motion:clip.authoredMotion;
+                        if(System.Text.RegularExpressions.Regex.Replace(doc.sourceEvent??"",@"_\d$","")==System.Text.RegularExpressions.Regex.Replace(skeleton.Name,@"_\d$","")&&skeleton.Cuts.Any(c=>c.Name==doc.sourceMotion))authoredSlot=doc.sourceMotion;
+                        string slot=authoredSlot;
+                        if(doc.objects.Any(o=>o.kind==MotionObjectKind.Ball)&&!skeleton.Commands.Any(c=>c.Code==HissatsuEvent.Motion&&c.Text(1)==slot&&(c.Text(0)??"").StartsWith("b000001",StringComparison.OrdinalIgnoreCase))){
+                            slot=skeleton.Cuts.LastOrDefault(cut=>skeleton.Commands.Any(c=>c.Code==HissatsuEvent.Motion&&c.Text(1)==cut.Name&&(c.Text(0)??"").StartsWith("b000001",StringComparison.OrdinalIgnoreCase)))?.Name
+                                ??throw new InvalidDataException("Authored ball requires a native slot with a ball actor: "+skeleton.Name);
+                        }
+                        animations.Append("  ").Append(authored.Cut(token+"_"+suffix,local,authoredId,outputCut,clip,slot)).Append(",\n");continue;
+                    }
                     string from=clip.EventFor(native);var ev=HissatsuEvent.Read(from);
                     if(ev.Cuts.Count(c=>c.Name==clip.motion)!=1)throw new InvalidDataException("Ambiguous native Motion name: "+from+" / "+clip.motion);
                     var sourceCut=ev.Cuts.Single(c=>c.Name==clip.motion);
+                    var nativeHide=new List<string>();
+                    if(hasAuthored)nativeHide.AddRange(ev.Commands.Where(c=>c.Code==HissatsuEvent.Actor||c.Code==HissatsuEvent.Model).Select(c=>c.Text(0)).Where(a=>!string.IsNullOrEmpty(a)&&!EffectCatalog.IsMotionActor(a)&&!a.StartsWith("point",StringComparison.OrdinalIgnoreCase)&&a!="EventMap").Distinct());
                     // Native cuts already contain their model/face/visibility setup.
                     // An identity seats map needlessly retargets their animation banks,
                     // including discrete G4VS channels. Keep those native cuts intact.
                     animations.Append("  { cut = ").Append(Q(clip.motion));
+                    if(hasAuthored)animations.Append(", effects = false");
                     if(from!=skeleton.Name){
                         int sourceSeats=CutSeatCount(ev,sourceCut);
                         var slot=skeleton.Cuts.Where(c=>CutSeatCount(skeleton,c)>=sourceSeats)
                             .OrderBy(c=>CutSeatCount(skeleton,c)).FirstOrDefault()
                             ??throw new InvalidDataException("No compatible participant slot: "+from+" / "+clip.motion);
                         animations.Append(", from = ").Append(Q(from)).Append(", slot = ").Append(Q(slot.Name)).Append(", whole = true");
-                        if(sourceSeats<seats)animations.Append(", hide = [").Append(string.Join(", ",Enumerable.Range(sourceSeats,seats-sourceSeats).Select(i=>Q("s"+i.ToString("D2"))))).Append("]");
+                        if(sourceSeats<seats)nativeHide.AddRange(Enumerable.Range(sourceSeats,seats-sourceSeats).Select(i=>"s"+i.ToString("D2")));
                     }
+                    if(nativeHide.Count>0)animations.Append(", hide = [").Append(string.Join(", ",nativeHide.Distinct().Select(Q))).Append("]");
                     animations.Append(" },\n");
                 }
                 animations.Append("]\n");
@@ -131,18 +166,43 @@ internal static class HissatsuFantasyExporter
             }
             string normal=Event(source.Event,"normal"),alternate=string.IsNullOrEmpty(source.AlternateEvent)?null:Event(source.AlternateEvent,"alternate");
             techniques.Append(doc.isNew?"\n[[technique]]\nname = "+Q(key)+"\nbase = "+Q(source.Resource)+"\nmanual = true\n":"\n[[edit]]\ntarget = "+Q(source.Resource)+"\n");
-            techniques.Append("users = ").Append(users).Append('\n');
+            // Keep the persistent technique name: changing it would orphan owned manuals.
+            if(doc.isNew)techniques.Append("series = \"mod\"\n");
+            if(doc.sellInShop&&doc.freeInShop)techniques.Append("shop_unlock = []\n");
+            techniques.Append("users = ").Append(doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:users).Append('\n');
             techniques.Append("event = ").Append(Q(normal)).Append('\n');
             if(alternate!=null)techniques.Append("fail_event = ").Append(Q(alternate)).Append('\n');
+            if(doc.hasGameplaySettings){
+                var gameplay=doc.gameplay;
+                techniques.Append("power = { min = ").Append(gameplay.powerMin).Append(", max = ").Append(gameplay.powerMax).Append(" }\n")
+                    .Append("tp = ").Append(gameplay.tp).Append('\n');
+                void Flag(string name,uint mask)=>techniques.Append(name).Append(" = ").Append((gameplay.effectFlags&mask)!=0?"true":"false").Append('\n');
+                Flag("catch",1);Flag("punch",2);Flag("long_shot",4);Flag("shoot_chain",8);Flag("counter",16);
+            }
             if(doc.isNew)
                 techniques.Append("name_text = 0x").Append(nameId.ToString("X8")).Append("\ndescription_text = 0x").Append(descId.ToString("X8")).Append('\n');
-            else
-                techniques.Append("cells = { skillNameId = 0x").Append(nameId.ToString("X8")).Append(", skillDescId = 0x").Append(descId.ToString("X8")).Append(" }\n");
+            var cells=new List<string>();
+            if(!doc.isNew){cells.Add("skillNameId = 0x"+nameId.ToString("X8"));cells.Add("skillDescId = 0x"+descId.ToString("X8"));}
+            if(doc.hasGameplaySettings){cells.Add("category = "+(doc.gameplay.category+1));cells.Add("recastTime = "+doc.gameplay.cooldown.ToString("0.0########",System.Globalization.CultureInfo.InvariantCulture));}
+            if(doc.hasGameplaySettings&&doc.gameplay.hasElement)cells.Add("element = "+doc.gameplay.element);
+            if(doc.hasGameplaySettings&&doc.gameplay.hasGrowth){
+                string[] growthTypes={"none","plus_x","plus_z","plus_y","infinity_a","infinity_s","infinity_z","go"};
+                techniques.Append("growth_type = ").Append(Q(growthTypes[doc.gameplay.growthType])).Append('\n');
+            }
+            if(doc.hasGameplaySettings&&doc.gameplay.hasFoulRate)cells.Add("foulRate = "+doc.gameplay.foulRate);
+            if(doc.hasGameplaySettings&&doc.gameplay.hasParticipants)cells.Add("partnerType = "+(doc.gameplay.participants==1?0:doc.gameplay.participants));
+            if(doc.isNew||doc.hasGameplaySettings&&doc.gameplay.hasParticipants){
+                var gameplay=doc.gameplay;
+                cells.Add("partner1 = 0x"+(doc.isNew||gameplay.participants<2?0u:gameplay.partner1).ToString("X8"));
+                cells.Add("partner2 = 0x"+(doc.isNew||gameplay.participants<3?0u:gameplay.partner2).ToString("X8"));
+                cells.Add("partner3 = 0x"+(doc.isNew||gameplay.participants<4?0u:gameplay.partner3).ToString("X8"));
+            }
+            if(cells.Count>0)techniques.Append("cells = { ").Append(string.Join(", ",cells)).Append(" }\n");
             if(doc.sellInShop){
                 hasShop=true;
-                shop.Append("\n  [[edit.entry]]\n  technique = ").Append(Q(doc.isNew?qualified:source.Resource))
-                    .Append("\n  price = ").Append(doc.freeInShop?0:doc.shopPrice)
-                    .Append("\n  currency = \"tk_bb000001\"\n");
+                shop.Append("\n[[edit.sell]]\nitems = [").Append(Q(doc.isNew?qualified:source.Resource)).Append("]\n")
+                    .Append("price = { \"VR.Currency.Passion_Points\" = ").Append(doc.freeInShop?0:doc.shopPrice).Append(" }\n");
+                if(doc.freeInShop){shop.Append("unlock = []\n");freeTechniques.Add(doc.isNew?qualified:source.Resource);}
             }
             string table=doc.isNew?"technique":"edit";
             foreach(var info in doc.info.OrderBy(i=>i.locale,StringComparer.Ordinal)){
@@ -150,11 +210,14 @@ internal static class HissatsuFantasyExporter
                     .Append("\ndescription = ").Append(Q((info.description??"").Replace("\\n","\n"))).Append('\n');
             }
         }
+        authored.Finish(animations);
         Write(root,"content/techniques/hissatsumaker.toml",techniques.ToString());
         Write(root,"content/anims/hissatsumaker.toml",animations.ToString());
         if(hasSounds)Write(root,"content/sounds/hissatsumaker.toml",sounds.ToString());
         if(hasShop)Write(root,"content/shops/hissatsumaker.toml",shop.ToString());
+        if(manualNumbers.Count>0)Write(root,"Framework/NumberPins/hissatsumaker_manuals.toml",manualPins.ToString());
         nativeTracks.Write(root,modNamespace);
+        HissatsuShopUnlocks.Write(root,freeTechniques);
     }
     static void Write(string root,string relative,string text){string path=Path.Combine(root,relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,text,new UTF8Encoding(false));}
 }

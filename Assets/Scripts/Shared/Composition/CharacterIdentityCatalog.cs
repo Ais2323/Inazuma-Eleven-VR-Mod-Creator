@@ -110,6 +110,12 @@ namespace G4Composition
             result.techniqueParameterId = result.techniques.FirstOrDefault()?.parameterId ?? 0;
             return result;
         }
+        internal IEnumerable<(string Id,string Label)> MotionCharacters(string locale)
+        {
+            var text=TextTable(locale,"chara_text");
+            return bases.Rows.Where(r=>r.Name=="CHARA_BASE_INFO"&&r.Text(1)!=null&&r.Text(1).StartsWith("c",StringComparison.Ordinal))
+                .Select(r=>(r.Text(1),Noun(text,r.UInt(3)))).OrderBy(r=>r.Item2,StringComparer.CurrentCultureIgnoreCase).ToArray();
+        }
 
         internal uint VoiceReference(string characterId, string avatarCode)
         {

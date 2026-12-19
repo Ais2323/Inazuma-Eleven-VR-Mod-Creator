@@ -285,6 +285,23 @@ namespace G4Composition
         {
             int bias = U16(metadata, 10) * 4;
             int start = bias + U16(metadata, field) * 4;
+            // Empty native sections can share their start with the next table.
+            // Replacing one in place would overwrite that other table; replacing
+            // the other later would overwrite our new data in turn. Detach only
+            // the requested section, leaving every aliased pointer untouched.
+            bool aliased = Enumerable.Range(0, (0x8a - 0x62) / 2 + 1)
+                .Select(i => 0x62 + i * 2)
+                .Any(f => f != field && U16(metadata, f) != 0 && bias + U16(metadata, f) * 4 == start);
+            if (aliased)
+            {
+                int append = checked((metadata.Length + 15) & ~15);
+                byte[] detached = new byte[checked(append + ((Math.Max(1, replacement.Length) + 15) & ~15))];
+                Buffer.BlockCopy(metadata, 0, detached, 0, metadata.Length);
+                Buffer.BlockCopy(replacement, 0, detached, append, replacement.Length);
+                Put(detached, field, checked((ushort)((append - bias) / 4)));
+                Put(detached, 12, detached.Length - bias);
+                return detached;
+            }
             int end = metadata.Length;
             for (int f = 0x62; f <= 0x8a; f += 2)
             {

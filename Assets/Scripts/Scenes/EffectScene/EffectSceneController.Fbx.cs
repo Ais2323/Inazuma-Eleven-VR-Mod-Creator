@@ -1,0 +1,9 @@
+using System;using System.IO;using System.Linq;using G4Composition;using G4Runtime;using UnityEngine;using UnityEngine.UI;using SFB;
+
+public sealed partial class EffectSceneController {
+ public Button importFbxButton;bool focusAdded;
+ void SelectAdded(string id){editor.SetFrame(0);editor.Select(id);focusAdded=true;}
+ void InitializeFbx(){if(importFbxButton!=null)importFbxButton.onClick.AddListener(()=>{if(Loading.IsRunning)return;var files=StandaloneFileBrowser.OpenFilePanel(T("EffectImportFbx"),"","fbx",false);if(files==null||files.Length==0||string.IsNullOrWhiteSpace(files[0]))return;try{ImportFbx(files[0]);}catch(Exception error){AppLog.Exception(error,this);}});}
+ internal void ImportFbx(string path){if(new FileInfo(path).Length>64*1024*1024)throw new InvalidDataException("FBX exceeds 64 MB.");var bytes=File.ReadAllBytes(path);var data=UniformFbxReader.Read(bytes);if(data.Parts.Length==0)throw new InvalidDataException("FBX contains no mesh.");var obj=new MotionObject{kind=MotionObjectKind.Effect,name=Path.GetFileNameWithoutExtension(path),lockBoneLength=false};obj.tracks.Clear();var layer=new EffectLayer{id=obj.id,group=Guid.NewGuid().ToString("N"),part="fbx",fbxName=Path.GetFileName(path),fbxBase64=Convert.ToBase64String(bytes),materialOnly=true,partsExpanded=true,startFrame=0,endFrame=editor.Document.lengthFrames};addPanel.SetActive(false);editor.SynchronizeEffects(()=>{editor.Document.objects.Add(obj);editor.Document.effects.Add(layer);},()=>SelectAdded(obj.id));}
+ static void TextureDimensions(byte[] bytes,string extension,out int width,out int height){if(extension==".dds"){var data=G4TextureParser.ParseDDS(bytes,"Effect FBX texture");width=data.Width;height=data.Height;return;}var texture=new Texture2D(2,2);try{if(!texture.LoadImage(bytes))throw new InvalidDataException("Cannot read PNG.");width=texture.width;height=texture.height;}finally{UniformTextureCodec.Release(texture);}}
+}

@@ -15,6 +15,8 @@ internal sealed class HissatsuPreview : IDisposable
     internal readonly List<string> Warnings=new();
     internal float Duration=>Event.Duration;
     readonly Dictionary<string,HissatsuActor> actors=new(StringComparer.OrdinalIgnoreCase);
+    internal IReadOnlyDictionary<string,HissatsuActor> MotionActors=>actors;
+    internal void HideMotionActors(){foreach(var pair in actors)if(pair.Key.StartsWith("c00",StringComparison.OrdinalIgnoreCase)||pair.Key.StartsWith("b000001",StringComparison.OrdinalIgnoreCase))pair.Value.Root.SetActive(false);}
     readonly Dictionary<string,G4AnimationBank> motions=new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string,string> motionNames=new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string,string> motionPaths=new(StringComparer.OrdinalIgnoreCase);
@@ -140,7 +142,7 @@ internal sealed class HissatsuPreview : IDisposable
         if(unknown.Length>0)Warnings.Add(Event.Name+": unsupported visual/control commands: "+string.Join(", ",unknown));
         Loading.UpdateProgress(100);
     }
-    G4AnimationBank.Clip Motion(string actor,string cut)
+    internal G4AnimationBank.Clip Motion(string actor,string cut)
     {
         string name=motionNames.TryGetValue(actor+"/"+cut,out string selected)?selected:cut;
         var bank=motions.TryGetValue(actor+"/"+cut,out var loaded)?loaded:actors[actor].EmbeddedMotion;
@@ -161,7 +163,7 @@ internal sealed class HissatsuPreview : IDisposable
         }
         return report.ToString().TrimEnd();
     }
-    internal void Evaluate(float seconds)
+    internal void Evaluate(float seconds,IReadOnlyDictionary<string,HissatsuActor> externalAttachments=null,bool applyCamera=true,Action<string,HissatsuActor> afterPlacement=null)
     {
         seconds=Mathf.Clamp(seconds,0,Duration);float frame=seconds*60;
         var cut=Event.At(seconds);float elapsed=(frame-cut.Start)/60;
@@ -196,11 +198,13 @@ internal sealed class HissatsuPreview : IDisposable
         }
         var resolved=new HashSet<string>();
         void Attach(string key,HashSet<string> visiting){
-            if(resolved.Contains(key)||!actors.TryGetValue(key,out var child)||!attachments.TryGetValue(key,out var c))return;
+            if(resolved.Contains(key)||!actors.TryGetValue(key,out var child))return;
+            if(!attachments.TryGetValue(key,out var c)){afterPlacement?.Invoke(key,child);resolved.Add(key);return;}
             if(!visiting.Add(key))throw new InvalidDataException(Event.Name+": cyclic actor attachment "+key);
             string source=Expand(c.Text(1));
-            if(actors.TryGetValue(source,out var parent)){
-                Attach(source,visiting);var matrix=parent.Root.transform.localToWorldMatrix*parent.Bone(c.Text(2));
+            bool external=externalAttachments!=null&&externalAttachments.TryGetValue(source,out _);
+            if(external||actors.ContainsKey(source)){
+                var parent=external?externalAttachments[source]:actors[source];if(!external)Attach(source,visiting);var matrix=parent.Root.transform.localToWorldMatrix*parent.Bone(c.Text(2));
                 // Placement is a complete transform layer outside the animated
                 // model. Its scale also affects every internal bone translation,
                 // not just an attachment offset or the visible model's size.
@@ -211,7 +215,7 @@ internal sealed class HissatsuPreview : IDisposable
                 for(int axis=0;axis<3;axis++)if(Mathf.Abs(parentScale[axis])>1e-9f)scale[axis]/=parentScale[axis];
                 transform.localScale=scale;
             }
-            visiting.Remove(key);resolved.Add(key);
+            afterPlacement?.Invoke(key,child);visiting.Remove(key);resolved.Add(key);
         }
         foreach(string actor in actors.Keys)Attach(actor,new HashSet<string>());
         var cameraClip=cameraBank.Find(cut.Name);if(cameraClip==null)throw new InvalidDataException(Event.Name+": missing camera cut "+cut.Name);
@@ -221,9 +225,9 @@ internal sealed class HissatsuPreview : IDisposable
             else if(curve.Type>=26&&curve.Type<=28)target[curve.Type-26]=curve.Type==28?-v:v;
             else if(curve.Type==30)roll=-v*Mathf.Rad2Deg;else if(curve.Type==31)fov=v*Mathf.Rad2Deg;
         }
-        camera.transform.position=position;Vector3 forward=target-position;
+        if(applyCamera){camera.transform.position=position;Vector3 forward=target-position;
         if(forward.sqrMagnitude>1e-10f)camera.transform.rotation=Quaternion.LookRotation(forward,Vector3.up)*Quaternion.AngleAxis(roll,Vector3.forward);
-        camera.fieldOfView=Mathf.Clamp(fov,1,179);camera.nearClipPlane=.01f;camera.farClipPlane=5000;
+        camera.fieldOfView=Mathf.Clamp(fov,1,179);camera.nearClipPlane=.01f;camera.farClipPlane=5000;}
         // The current cut camera and actor attachment transforms must be final
         // before camera-facing geometry and particles are evaluated.
         foreach(var actor in actors.Values)actor.ApplyBillboards(camera);

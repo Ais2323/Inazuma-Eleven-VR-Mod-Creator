@@ -7,7 +7,7 @@ using G4Runtime;
 
 internal sealed class HissatsuCatalog
 {
-    internal sealed class Entry { internal uint Id; internal int Category,Affinity=-1; internal string Resource,Event,AlternateEvent,Label,AssignedModel,AssignedPath; }
+    internal sealed class Entry { internal uint Id; internal int Category,Affinity=-1; internal string Resource,Event,AlternateEvent,Label,AssignedModel,AssignedPath; internal HissatsuGameplaySettings Gameplay; }
     internal readonly List<Entry> Entries=new();
     internal HissatsuCatalog()
     {
@@ -29,7 +29,13 @@ internal sealed class HissatsuCatalog
             // The native secondary event is shot-blocking for defenders and
             // the unsuccessful catch for keepers. Do not guess sibling names.
             if(category!=2&&category!=3||alternate==ev||string.IsNullOrEmpty(alternate)||!events.ContainsValue(alternate))alternate=null;
-            Entries.Add(new Entry{Id=id,Category=category,Resource=resource,Event=ev,AlternateEvent=alternate,Label=names.TryGetValue(id,out string name)?name:resource});
+            Entries.Add(new Entry{Id=id,Category=category,Resource=resource,Event=ev,AlternateEvent=alternate,Label=names.TryGetValue(id,out string name)?name:resource,
+                Gameplay=new HissatsuGameplaySettings{category=category,hasElement=true,element=db.Byte(row+list.Field("element")),effectFlags=db.U32(row+list.Field("skillEffectBitFlag")),
+                    hasGrowth=true,growthType=db.Byte(row+list.Field("growthType")),hasFoulRate=true,foulRate=db.Byte(row+list.Field("foulRate")),
+                    hasParticipants=true,participants=Math.Max(1,db.Byte(row+list.Field("partnerType"))),partner1=db.U32(row+list.Field("partner1")),partner2=db.U32(row+list.Field("partner2")),partner3=db.U32(row+list.Field("partner3")),
+                    powerMin=db.Byte(row+list.Field("power_min"))|(db.Byte(row+list.Field("power_min")+1)<<8),
+                    powerMax=db.Byte(row+list.Field("power_max"))|(db.Byte(row+list.Field("power_max")+1)<<8),
+                    tp=db.Byte(row+list.Field("consumeTp")),cooldown=BitConverter.ToSingle(BitConverter.GetBytes(db.U32(row+list.Field("recastTime"))),0)}});
         }
         // AURA_CMD_INFO[12] is the native summon event, distinct from the
         // normal skill events and from the keshin's armed transformation.

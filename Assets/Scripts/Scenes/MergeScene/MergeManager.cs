@@ -170,8 +170,8 @@ public class MergeManager : MonoBehaviour
         string luaRoot = Path.Combine(stage, "assets", "lua");
         bool hasLua = Directory.Exists(luaRoot) && Directory.GetFiles(luaRoot, "*.lua", SearchOption.AllDirectories).Length > 0;
         if (Directory.Exists(Path.Combine(stage, "content")))
-            manifest += "requires = [\"VRFW>=0.2.4\"]\noptional = " +
-                (hasLua ? "[\"InazumaFantasy\", \"BetterQoL\", \"ClassicRecruitment\"]" : "[\"InazumaFantasy\"]") + "\n";
+            manifest += "requires = [\"VRFW>=" + (Directory.Exists(Path.Combine(stage,"content","anims")) ? "0.4.10" : "0.2.4") + "\"]\noptional = " +
+                (hasLua ? "[\"InazumaFantasy\", \"VictoryRoadDeluxe\", \"BetterQoL\", \"ClassicRecruitment\"]" : "[\"InazumaFantasy\", \"VictoryRoadDeluxe\"]") + "\n";
         if (hasLua)
             manifest += "loader_modules = [\"lua_bridge\"]\nlua_roots = [\"assets/lua\"]\n";
         File.WriteAllText(Path.Combine(stage, "mod.toml"), manifest, new UTF8Encoding(false));

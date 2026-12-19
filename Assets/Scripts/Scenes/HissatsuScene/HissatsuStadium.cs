@@ -37,7 +37,7 @@ internal sealed class HissatsuStadium : IDisposable
         string[] models=new[]{stem+"g50",stem+"roof"};
         for(int i=0;i<models.Length;i++){
             string name=models[i],folder=Path.Combine(relative,name),path=Path.Combine(directory,name,name+".g4pkm");
-            Loading.UpdateText(LocalizationManager.GetText("HissatsuStadiumLoading")+" / "+name);yield return null;
+            Loading.UpdateText(LocalizationManager.GetText("HissatsuStadiumLoading","HissatsuScene")+" / "+name);yield return null;
             var blocks=G4AnimationBank.Package(File.ReadAllBytes(path),path);byte[] md=blocks["G4MD"];
             var parsed=G4ModelParser.Parse(md,File.ReadAllBytes(Path.ChangeExtension(path,".g4mg")),path);
             // Use the group-local rig for screens, flags and mesh nodes.

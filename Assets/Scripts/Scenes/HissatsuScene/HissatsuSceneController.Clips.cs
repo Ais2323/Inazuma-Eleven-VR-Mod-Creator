@@ -25,7 +25,10 @@ public sealed partial class HissatsuSceneController
     {
         if(clipAnimationDropdown!=null){clipAnimationDropdown.ClearOptions();clipAnimationDropdown.AddOptions(new[]{"HissatsuNormalAnimation","HissatsuAlternateAnimation"}.Select(k=>LocalizationManager.GetText(k,gameObject.scene.name)).ToList());}
         if(clipPickerTemplate!=null)clipPickerTemplate.gameObject.SetActive(false);
-        if(newMotionButton!=null)newMotionButton.interactable=false;
+        if(newMotionButton!=null){newMotionButton.interactable=true;newMotionButton.onClick.AddListener(OpenNewMotion);}
+        importMotionButton?.onClick.AddListener(ImportMotionFile);
+        editMotionButton?.onClick.AddListener(EditSelectedMotion);
+        editEffectsButton?.onClick.AddListener(EditSelectedEffects);
         if(removeClipButton!=null)removeClipButton.onClick.AddListener(RemoveSelectedClip);
         if(clipSkillButton!=null)clipSkillButton.onClick.AddListener(OpenSourceSkillPicker);
         RefreshPickerSkillLabel();
@@ -34,7 +37,7 @@ public sealed partial class HissatsuSceneController
     public void OpenClipPicker()
     {
         if(settings==null||Loading.IsRunning)return;
-        addingClip=true;selectedClip=-1;playing=false;RefreshModes();UpdateControls();RefreshPickerMotions();OpenSourceSkillPicker();
+        addingClip=true;selectedClip=-1;playing=false;RefreshModes();UpdateControls();RefreshPickerMotions();
     }
     public void OpenSourceSkillPicker()
     {
@@ -95,8 +98,9 @@ public sealed partial class HissatsuSceneController
     IEnumerator EnsureImportedPreviews(HissatsuClipSequence sequence,int request)
     {
         if(sequence==null)yield break;
-        foreach(var clip in sequence.clips.Where(c=>!string.IsNullOrEmpty(c.sourceEvent)).GroupBy(ClipPreviewKey).Select(g=>g.First()))
+        foreach(var clip in sequence.clips.Where(c=>!c.IsAuthored&&!c.hasEffects&&!string.IsNullOrEmpty(c.sourceEvent)).GroupBy(ClipPreviewKey).Select(g=>g.First()))
             yield return EnsureImportedPreview(clip,request);
+        foreach(var clip in sequence.clips.Where(c=>c.IsAuthored||c.hasEffects))yield return EnsureAuthoredPreview(clip,request);
     }
     IEnumerator EnsureImportedPreview(HissatsuMotionClip clip,int request)
     {
@@ -113,12 +117,14 @@ public sealed partial class HissatsuSceneController
     }
     void ShowPlaybackPreview(HissatsuPreview preview)
     {
+        foreach(var motion in authoredPreviews.Values)motion.Root.SetActive(false);
         if(renderedPreview!=preview){if(renderedPreview?.Root!=null)renderedPreview.Root.SetActive(false);renderedPreview=preview;lastLoggedCut=null;}
         if(active!=preview&&active?.Root!=null)active.Root.SetActive(false);
         if(preview?.Root!=null)preview.Root.SetActive(true);
     }
     void ClearImportedPreviews()
     {
+        foreach(var motion in authoredPreviews.Values)motion.Dispose();authoredPreviews.Clear();
         if(importedPreviews.Values.Contains(renderedPreview))renderedPreview=null;
         foreach(var preview in importedPreviews.Values)preview.Dispose();importedPreviews.Clear();
     }

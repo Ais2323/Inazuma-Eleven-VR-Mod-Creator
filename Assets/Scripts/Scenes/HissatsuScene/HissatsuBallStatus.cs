@@ -27,9 +27,9 @@ internal sealed class HissatsuBallStatus
     readonly Dictionary<uint,List<(float time,Vector4 value)>> curves = new();
 
     Definition incoming;
-    internal HissatsuBallStatus(HissatsuEvent ev, Func<string,string> expand,bool neutralIncomingBall=false)
+    internal HissatsuBallStatus(HissatsuEvent ev, Func<string,string> expand,bool neutralIncomingBall=false,string incomingStatus=null)
     {
-        if (!neutralIncomingBall && !ev.Commands.Any(c => c.Code == Command)) return;
+        if (!neutralIncomingBall && incomingStatus==null && !ev.Commands.Any(c => c.Code == Command)) return;
         string directory = Path.Combine(DumpDataManager.CommonPath,"effect");
         string Latest(string pattern) => Directory.GetFiles(directory,pattern).OrderBy(p=>p,StringComparer.Ordinal).Last();
         var definitions = new Dictionary<string,Definition>(StringComparer.Ordinal);
@@ -41,6 +41,7 @@ internal sealed class HissatsuBallStatus
                     FadeOut=Convert.ToSingle(row.Values[16]),Loop=row.Int(18)==0,Priority=(int)row.Int(17)
                 };
         if(neutralIncomingBall)definitions.TryGetValue("ball_aura_05",out incoming);
+        if(incomingStatus!=null&&!definitions.TryGetValue(incomingStatus,out incoming))throw new InvalidDataException("Missing shared ball aura: "+incomingStatus);
         List<(float time,Vector4 value)> current = null;
         foreach (var row in CfgTable.Read(File.ReadAllBytes(Latest("effect_define_*.cfg.bin")),"Ball status curves").Rows) {
             if (row.Hash == 0x3C57A91D) curves[row.UInt(0)] = current = new();

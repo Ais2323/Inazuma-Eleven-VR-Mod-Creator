@@ -138,6 +138,12 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
         if(sequence!=null){
             if(index<0){ShowPlaybackPreview(null);return;}
             var clip=sequence.clips[index];
+            if(clip.IsAuthored||clip.hasEffects){
+                if(!authoredPreviews.TryGetValue(clip.instanceId,out var motion)){playing=false;if(selectionLoading)return;throw new InvalidOperationException("Motion preview has not loaded: "+clip.motion);}
+                ShowPlaybackPreview(null);motion.Root.SetActive(true);motion.Evaluate((seconds-sequence.StartOf(index))*60);
+                if(stadium?.Root!=null)stadium.Root.SetActive(motion.SceneVisible((seconds-sequence.StartOf(index))*60));
+                return;
+            }
             if(!string.IsNullOrEmpty(clip.sourceEvent)&&!importedPreviews.TryGetValue(ClipPreviewKey(clip),out preview)){
                 playing=false;ShowPlaybackPreview(null);
                 if(selectionLoading)return;
@@ -199,6 +205,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     }
     void OnApplicationFocus(bool value){focused=value;if(previewCamera!=null)previewCamera.enabled=value&&isActiveAndEnabled&&active!=null;}
     void OnApplicationPause(bool value){OnApplicationFocus(!value);}
-    void OnDisable(){ticket++;categoryTicket++;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
+    void OnEnable(){if(pendingAuthoredSelection!=null)StartCoroutine(CompleteMotionReturn());}
+    void OnDisable(){infoTranslation?.Cancel();ticket++;categoryTicket++;playing=false;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
     void OnDestroy(){ClearImportedPreviews();if(displayMaterial!=null){if(display!=null)display.material=previousDisplayMaterial;Destroy(displayMaterial);}ticket++;foreach(var entry in cache.Values)entry.Dispose();cache.Clear();stadium?.Dispose();if(previewCamera!=null)previewCamera.targetTexture=null;if(texture!=null){texture.Release();Destroy(texture);}}
 }
