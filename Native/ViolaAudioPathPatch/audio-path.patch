@@ -1,0 +1,14 @@
+--- a/Viola.Core/Pack/Logic/CPack.cs
++++ b/Viola.Core/Pack/Logic/CPack.cs
+@@ -550,9 +550,9 @@
+ 
+     private static string GetCpkInternalPath(string relativePath)
+     {
+-        return relativePath.StartsWith("data/", StringComparison.OrdinalIgnoreCase)
+-            ? relativePath[5..]
+-            : relativePath;
++        // Victory Road's CPK members and registry both use the full data/ path.
++        // Removing it creates a readable archive with unresolvable members.
++        return NormalizeRelativePath(relativePath);
+     }
+ 
