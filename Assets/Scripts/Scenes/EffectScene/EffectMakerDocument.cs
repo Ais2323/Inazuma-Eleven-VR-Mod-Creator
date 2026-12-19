@@ -5,17 +5,27 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  internal void Validate(){if(string.IsNullOrEmpty(slot)||extension!=".png"&&extension!=".dds"||width<1||height<1||string.IsNullOrEmpty(bytesBase64))throw new InvalidDataException("Invalid effect texture override.");Convert.FromBase64String(bytesBase64);}
 }
 [Serializable] public sealed class EffectLayer {
+ // Editor assemblies are independent of the native EV resource-cache group.
+ public bool assembly;public string assemblyId;public EffectFollow follow;
+ public string followObject,followBone;public MotionKey assemblyReference=new(),attachmentReference=new();
  public string id,group,sourceEvent,actor,sourceResource,assignedModel,assignedPath;
  public string part,parentId;public bool partsExpanded;
  public bool materialOnly;public int materialFrame;
+ // New animated assets retain internal animation, but their source assembly
+ // translation is removed; the editor assembly supplies user placement.
+ public bool localAnimation;public string animationAnchor;public UnityEngine.Vector3 animationOrigin;
+ // Legacy static composites freeze every member at the same source pose and
+ // retains its placement relative to the composite center (no source keys).
+ public MotionKey materialPlacement;
  public string fbxName,fbxBase64;public bool IsFbx=>!string.IsNullOrEmpty(fbxBase64);
  public bool quad;public bool IsCustom=>quad||IsFbx;
  public bool animationBaked;public MotionTrack initialPlacement,nativePlacement;
  public int sourceStart,sourceEnd,startFrame,endFrame;public bool ballAura;public int affinity=5;
  public List<EffectTextureOverride> textures=new();
  public bool colorsBaked;public List<EffectMaterialColor> colors=new();
- internal void MoveStart(int value,MotionObject obj){int delta=value-startFrame;startFrame=value;endFrame=Math.Max(value,endFrame);if(!animationBaked||delta==0)return;void Shift(MotionTrack track){if(track==null||track.keys.Count==0)return;var boundary=track.Sample(value-delta);var old=track.keys;track.keys=new();foreach(var key in old)track.Put(Math.Max(0,key.frame+delta),key);track.Put(value,boundary);}foreach(var track in obj.tracks)Shift(track);Shift(initialPlacement);Shift(nativePlacement);foreach(var color in colors)Shift(color.track);}
+ internal void MoveStart(int value,MotionObject obj){int delta=value-startFrame;startFrame=value;endFrame=Math.Max(value,checked(endFrame+delta));if(delta==0)return;void Shift(MotionTrack track){if(track==null||track.keys.Count==0)return;var boundary=track.Sample(value-delta);var old=track.keys;track.keys=new();foreach(var key in old)track.Put(Math.Max(0,key.frame+delta),key);track.Put(value,boundary);}foreach(var track in obj.tracks)Shift(track);Shift(initialPlacement);Shift(nativePlacement);foreach(var color in colors)Shift(color.track);}
  internal void Validate(){
+  if(assembly){if(string.IsNullOrEmpty(id)||!string.IsNullOrEmpty(assemblyId)||startFrame<0||endFrame<startFrame||assemblyReference==null||attachmentReference==null||!Enum.IsDefined(typeof(EffectFollow),follow))throw new InvalidDataException("Invalid effect assembly.");return;}
   if(animationBaked&&(initialPlacement==null||initialPlacement.keys==null||initialPlacement.keys.Count==0))throw new InvalidDataException("Missing native animation reference.");
   if(string.IsNullOrEmpty(id)||startFrame<0||endFrame<startFrame||textures==null)throw new InvalidDataException("Invalid effect interval.");
   if(ballAura){if(affinity<1||affinity>5)throw new InvalidDataException("Invalid ball aura element.");}
@@ -34,7 +44,7 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  public void Write(string path){Validate();File.WriteAllText(path,JsonUtility.ToJson(this,true),new UTF8Encoding(false));}
  internal static MotionMakerDocument WithMotion(MotionMakerDocument motion,MotionMakerDocument previous=null){
   if(motion.effectWorkspace)throw new InvalidDataException("Choose a motion file, not an effect workspace.");var d=motion.Copy();d.effectWorkspace=true;d.effects=new();
-  if(previous!=null){var copy=previous.Copy();d.effects=copy.effects;d.objects.AddRange(copy.objects.Where(o=>o.kind==MotionObjectKind.Effect));}return d;
+  if(previous!=null){var copy=previous.Copy();d.effects=copy.effects;d.objects.AddRange(copy.objects.Where(o=>o.kind==MotionObjectKind.Effect));foreach(var layer in d.effects.Where(e=>e.assembly&&e.follow!=EffectFollow.World||e.ballAura&&!string.IsNullOrEmpty(e.followObject))){var old=copy.objects.FirstOrDefault(o=>o.id==layer.followObject);var target=d.objects.FirstOrDefault(o=>o.id==layer.followObject)??(old==null?null:d.objects.FirstOrDefault(o=>o.kind==old.kind&&(old.kind!=MotionObjectKind.Character||o.role==old.role)));if(target==null||!string.IsNullOrEmpty(layer.followBone)&&!target.bones.Any(b=>b.name==layer.followBone))throw new InvalidDataException("New motion is missing an effect attachment target.");layer.followObject=target.id;}}return d;
  }
 }
 

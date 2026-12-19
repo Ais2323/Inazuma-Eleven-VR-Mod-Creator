@@ -4,6 +4,7 @@ public sealed class MotionKeySelectionArea:MonoBehaviour,IPointerDownHandler,IPo
  public MotionSceneController controller;public RectTransform selectionBox;Vector2 start;bool additive,dragged;
  internal static bool Additive=>Keyboard.current!=null&&(Keyboard.current.leftCtrlKey.isPressed||Keyboard.current.rightCtrlKey.isPressed||Keyboard.current.leftShiftKey.isPressed||Keyboard.current.rightShiftKey.isPressed);
  internal static bool Toggle=>Keyboard.current!=null&&(Keyboard.current.leftCtrlKey.isPressed||Keyboard.current.rightCtrlKey.isPressed);
+ internal static bool Range=>Keyboard.current!=null&&(Keyboard.current.leftShiftKey.isPressed||Keyboard.current.rightShiftKey.isPressed);
  Vector2 Point(PointerEventData e){RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)transform,e.position,e.pressEventCamera,out var point);return point;}
  int Frame(float x){var r=((RectTransform)transform).rect;return Mathf.RoundToInt(Mathf.Clamp01((x-r.xMin)/r.width)*controller.Document.lengthFrames);}
  public void OnPointerDown(PointerEventData e){if(e.button!=PointerEventData.InputButton.Left||controller.Document==null)return;start=Point(e);additive=Additive;dragged=false;controller.BeginKeyBox();}

@@ -106,6 +106,7 @@ public sealed partial class MotionSceneController {
    if(o.kind==MotionObjectKind.Camera){if(Vector2.Distance(e.position,ScreenPoint(o.Pose("",frame).position))<14){chosen=o;joint="";break;}continue;}
    var root=ObjectRoot(o);if(root==null)continue;var renderers=root.GetComponentsInChildren<Renderer>().Where(r=>r.enabled&&r.gameObject.activeInHierarchy).ToArray();if(renderers.Length==0)continue;var bounds=renderers[0].bounds;foreach(var renderer in renderers.Skip(1))bounds.Encapsulate(renderer.bounds);if(bounds.IntersectRay(ray,out float distance)&&distance<nearest){nearest=distance;chosen=o;joint="";}
   }}
+  if(Effects!=null&&chosen!=null&&joint==""&&chosen.id!=Selected?.id){var layer=doc.effects.FirstOrDefault(e=>e.id==chosen.id);var group=doc.effects.FirstOrDefault(e=>e.assembly&&(e.id==layer?.assemblyId||!string.IsNullOrEmpty(layer?.parentId)&&doc.effects.Any(p=>p.id==layer.parentId&&p.assemblyId==e.id)));if(group!=null)chosen=doc.objects.First(o=>o.id==group.id);}
   Select(chosen?.id,joint);
  }
  internal void PointerDrag(PointerEventData e){

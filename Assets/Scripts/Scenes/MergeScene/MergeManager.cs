@@ -48,7 +48,7 @@ public class MergeManager : MonoBehaviour
         }
     }
 
-    public void OnClickExport() => StartCoroutine(Loading.Track(ExportSelected(), "LoadingExport"));
+    public void OnClickExport() => Loading.Run(() => ExportSelected(), () => AppLog.Info("Mod export cancelled."));
 
     System.Collections.IEnumerator ExportSelected()
     {
@@ -82,14 +82,20 @@ public class MergeManager : MonoBehaviour
         Loading.UpdateText(LocalizationManager.GetText("LoadingExport") + " " + modName);
         Loading.UpdateProgress(35);
         yield return null;
-        try {
-            string modRoot = ExportMod(modName, folders[0], documents, uniforms, exportType, skills);
-            AppLog.Result("Mod exported: " + modRoot);
-        } catch (Exception error) { AppLog.Error("Mod export failed: " + error.Message); }
+        string modRoot = null;
+        yield return ExportModSteps(modName, folders[0], documents, uniforms, exportType, skills, value => modRoot = value);
+        AppLog.Result("Mod exported: " + modRoot);
         Loading.UpdateProgress(100);
     }
     public static string ExportMod(string modName, string parent, IEnumerable<CharacterMakerDocument> documents, IEnumerable<UniformMakerDocument> uniforms = null,
         ModExportType exportType = ModExportType.Viola, IEnumerable<HissatsuMakerDocument> skills = null)
+    {
+        string result = null;
+        HissatsuFantasyExporter.Drain(ExportModSteps(modName, parent, documents, uniforms, exportType, skills, value => result = value));
+        return result;
+    }
+    internal static System.Collections.IEnumerator ExportModSteps(string modName, string parent, IEnumerable<CharacterMakerDocument> documents,
+        IEnumerable<UniformMakerDocument> uniforms, ModExportType exportType, IEnumerable<HissatsuMakerDocument> skills, Action<string> ready)
     {
         if (!Enum.IsDefined(typeof(ModExportType), exportType)) throw new ArgumentOutOfRangeException(nameof(exportType));
         modName = (modName ?? "").Trim();
@@ -128,12 +134,15 @@ public class MergeManager : MonoBehaviour
                     UniformMakerExporter.WriteFantasyUniformResources(data, stage, modName, preserveCharacterData: characters.Length > 0);
                 if (characters.Length > 0)
                     CharacterFantasyExporter.WriteResources(characters, characterIds, data, stage);
-                HissatsuFantasyExporter.Export(moves, stage, prefix);
+                yield return HissatsuFantasyExporter.ExportSteps(moves, stage, prefix);
+                Loading.UpdateText("Package mod " + modName);Loading.UpdateProgress(92);
+                yield return null;
                 WriteFantasyPackage(stage, data, prefix, modName);
             }
             // A newly owned staging folder is moved into a checked sibling, never an existing mod.
+            yield return null;
             Directory.Move(stage, target);
-            return target;
+            ready(target);
         } finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
     }
 

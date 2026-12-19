@@ -28,9 +28,9 @@ internal sealed class HissatsuNativeTracks
         }
         return paths.OrderBy(p=>p,StringComparer.Ordinal);
     }
-    internal void Add(string skill,string field,HissatsuClipSequence sequence,string native)
+    internal void Add(string skill,string field,HissatsuClipSequence sequence,string native,HissatsuAuthoredExport authored=null,string local=null)
     {
-        var packs=new List<string>();var spans=new List<string>();int timeline=0;
+        var packs=new List<string>();var spans=new List<string>();var effects=new List<byte[]>();int timeline=0;
         for(int i=0;i<sequence.clips.Count;i++){
             var clip=sequence.clips[i];
             int start=timeline;timeline+=UnityEngine.Mathf.RoundToInt(clip.Duration*60);
@@ -41,11 +41,16 @@ internal sealed class HissatsuNativeTracks
                 // otherwise an inherited Ex offset moves the whole authored
                 // scene (including its camera) a second time.
                 var doc=clip.hasEffects?clip.effects.motion:clip.authoredMotion;
+                if(authored!=null)foreach(var actorBank in authored.ActorBanks(local,output))packs.Add("{actor="+Q(actorBank.Key)+",cut="+Q(output)+",banks={G4MT={file="+Q(actorBank.Value)+",fast=true}}}");
+                effects.Add(HissatsuSourceEffects.Visibility(doc,start,native));
+                var fragment=clip.hasEffects?null:HissatsuSourceEffects.Build(doc,start);
+                if(fragment!=null)effects.Add(fragment);
                 spans.Add("{first="+start+",last="+timeline+",chars="+doc.objects.Count(o=>o.kind==MotionObjectKind.Character)+"}");
                 foreach(var ball in doc.objects.Where(o=>o.kind==MotionObjectKind.Ball)){
                     string actorName=string.IsNullOrEmpty(ball.sourceActor)?"b000001_s00_p00":ball.sourceActor;
                     var bank=HissatsuMotionGlb.BallBank(ball,doc.lengthFrames,output);
-                    packs.Add("{actor="+Q(actorName)+",cut="+Q(output)+",banks={G4MT="+Q(BitConverter.ToString(bank).Replace("-","").ToLowerInvariant())+"}}");
+                    var visibility=HissatsuMotionGlb.BallVisibility(doc.lengthFrames,output);
+                    packs.Add("{actor="+Q(actorName)+",cut="+Q(output)+",banks={G4MT="+Q(BitConverter.ToString(bank).Replace("-","").ToLowerInvariant())+",G4VS="+Q(BitConverter.ToString(visibility).Replace("-","").ToLowerInvariant())+"}}");
                 }
                 foreach(string actorName in new[]{"point_eff","point_s00","point_s90"}){
                     string kind=actorName=="point_eff"?"point_eff":"point";
@@ -107,7 +112,7 @@ internal sealed class HissatsuNativeTracks
                 packs.Add("{actor="+Q(actor)+",cut="+Q(output)+",banks={"+string.Join(",",banks)+"}}");
             }
         }
-        if(packs.Count>0)events.Add("{skill="+Q(skill)+",field="+Q(field)+",spans={"+string.Join(",",spans)+"},packs={\n"+string.Join(",\n",packs)+"\n}}");
+        if(packs.Count>0||effects.Count>0)events.Add("{skill="+Q(skill)+",field="+Q(field)+",effects={"+(effects.Count==0?"":Q(BitConverter.ToString(HissatsuSourceEffects.Combine(effects)).Replace("-","").ToLowerInvariant()))+"},spans={"+string.Join(",",spans)+"},packs={\n"+string.Join(",\n",packs)+"\n}}");
     }
     internal void Write(string root,string mod)
     {
@@ -142,7 +147,7 @@ local function blocks(s)
   end
   return out,t,n
 end
-local function relocate(bank,target)
+local function relocate(bank,target,fast)
   assert(u16(bank,32)==1 and u16(target,32)==1,'expected one side-bank clip')
   local h,th=u16(bank,4),u16(target,4)
   local a,b=u16(bank,h),u16(bank,h+2)
@@ -155,6 +160,14 @@ local function relocate(bank,target)
   local channels=h+u16(bank,38)*2^shift*4
   local keys=h+u16(bank,48)*2^(shift*2)*4
   local infos=h+u16(bank,36)*2^shift*4
+  if fast then
+    local values=h+u16(bank,50)*2^(shift*2)*4
+    assert(values>=keys,'authored key/value order')
+    local lookup={}
+    for frame=a,b do local value=frame+delta;assert(value>=0 and value<=65535,'authored key out of range');lookup[le(frame,2)]=le(value,2) end
+    local changed=bank:sub(keys+1,values):gsub('..',lookup)
+    return bank:sub(1,keys)..changed..bank:sub(values+1)
+  end
   local first=u16(bank,h+4)+bank:byte(h+11)*65536
   local changed,positions={},{}
   for i=first,first+u16(bank,h+6)-1 do
@@ -181,14 +194,55 @@ local function relocate(bank,target)
   pieces[#pieces+1]=bank:sub(at)
   return table.concat(pieces)
 end
+local function add_sections(bytes,missing)
+  local bs,t,n=blocks(bytes)
+  local names=t+u16(bytes,42)*4;local records={};local motion_name
+  for i=0,n-1 do
+    local at=names+u16(bytes,names+i*2)+1;local last=bytes:find(string.char(0),at,true)
+    assert(last,'unterminated package entry name')
+    local name=bytes:sub(at,last-1);local section
+    for _,b in pairs(bs) do if b.index==i then section=b;break end end
+    assert(section,'missing package entry')
+    local data=bytes:sub(section.at+1,section.at+section.size)
+    records[#records+1]={name=name,data=data};if data:sub(1,4)=='G4MT' then motion_name=name end
+  end
+  assert(motion_name,'missing motion bank for new side section')
+  for _,item in ipairs(missing) do records[#records+1]={name=motion_name:gsub('%.[^.]+$','.'..item.kind:lower()),data=item.data} end
+  n=#records
+  local pieces={bytes:sub(1,t),string.rep(string.char(0),n*8)};local length=t+n*8
+  local function add(s) pieces[#pieces+1]=s;length=length+#s end
+  local function align(a) add(string.rep(string.char(0),(a-length%a)%a)) end
+  local hashes=length;for _,r in ipairs(records) do r.hash=VRFW.ids.unsigned(VRFW.crc32(r.name));add(le(r.hash,4)) end
+  local order={};for i=1,n do order[i]=i end;table.sort(order,function(a,b)return records[a].hash<records[b].hash end)
+  local lookup=length;for _,i in ipairs(order) do add(le(i-1,2)) end
+  align(4);names=length;local offsets={};local name_bytes={};local offset=math.floor((n*2+3)/4)*4
+  for _,r in ipairs(records) do assert(offset<65536,'package name offset overflow');offsets[#offsets+1]=le(offset,2);name_bytes[#name_bytes+1]=r.name..string.char(0);offset=offset+#r.name+1 end
+  add(table.concat(offsets));align(4);add(table.concat(name_bytes))
+  local starts,sizes={},{}
+  for _,r in ipairs(records) do align(64);starts[#starts+1]=le((length-t)/4,4);sizes[#sizes+1]=le(#r.data,4);add(r.data) end
+  local result=table.concat(pieces)
+  result=put(result,t,table.concat(starts)..table.concat(sizes))
+  result=put(put(result,12,le(length-t,4)),32,le(n,4))
+  result=put(result,36,le(n,2)..le((hashes-t)/4,2)..le((lookup-t)/4,2)..le((names-t)/4,2))
+  blocks(result);return result
+end
 local function patch(bytes,replacements)
-  local bs,t,n=blocks(bytes);local original=bytes;local added={};local length=#bytes
+  local bs,t,n=blocks(bytes);local original=bytes;local added,missing={},{};local length=#bytes
   for _,kind in ipairs({'G4MT','G4MA','G4VS','G4TP'}) do
     local hex,b=replacements[kind],bs[kind]
-    if hex and b then
-      local old=original:sub(b.at+1,b.at+b.size)
-      local native=relocate(unhex(hex),old)
-      if native~=old then
+    if hex then
+      local interval=b or bs.G4MT;assert(interval,'missing bank interval')
+      local old=original:sub(interval.at+1,interval.at+interval.size)
+      local replacement
+      if type(hex)=='table' then
+        local source,why=VRFW.files.game_read(hex.file);assert(type(source)=='string','authored pose file: '..tostring(why))
+        local sections=blocks(source);local section=sections[kind];assert(section,'authored pose block missing')
+        replacement=source:sub(section.at+1,section.at+section.size)
+      else replacement=unhex(hex) end
+      local native=relocate(replacement,old,type(hex)=='table' and hex.fast)
+      if not b then
+        missing[#missing+1]={kind=kind,data=native}
+      elseif native~=old then
         local pad=(64-length%64)%64
         added[#added+1]=string.rep(string.char(0),pad)..native
         length=length+pad
@@ -198,8 +252,9 @@ local function patch(bytes,replacements)
       end
     end
   end
-  if #added==0 then return original end
+  if #added==0 and #missing==0 then return original end
   bytes=put(bytes,12,le(length-u16(bytes,4),4))..table.concat(added)
+  if #missing>0 then bytes=add_sections(bytes,missing) end
   blocks(bytes);return bytes
 end
 local function visible_actors(bytes,spans)
@@ -235,11 +290,63 @@ local function visible_actors(bytes,spans)
   for _,p in ipairs(positions) do pieces[#pieces+1]=bytes:sub(at,p);pieces[#pieces+1]=le(1,width);at=p+width+1 end
   pieces[#pieces+1]=bytes:sub(at);return table.concat(pieces)
 end
+-- Merge only this generated event's source-effect commands. The source
+-- model/particle files stay native; no shared resource is rewritten.
+local function event_counts(bytes)
+  local rows,strings,length=u32(bytes,0),u32(bytes,4),u32(bytes,8)
+  assert(rows>=1 and rows%2==1 and u32(bytes,16)==0xee85f6ad,'invalid counted event command list')
+  assert(bytes:byte(21)==1 and bytes:byte(22)==1,'invalid event command-count row')
+  assert(strings+length<=#bytes,'invalid event string pool')
+  local _,count=bytes:sub(strings+1,strings+length):gsub('%z','')
+  bytes=put(bytes,12,le(count,4))
+  return put(bytes,24,le((rows-1)/2,4))
+end
+local function merge_effects(target,fragment)
+  local digest=5381;for i=1,#fragment do digest=(digest*33+fragment:byte(i))%4294967296 end
+  local marker='CharMakerSourceEffects_'..string.format('%08x',digest)..string.char(0)
+  if target:find(marker,1,true) then return event_counts(target) end
+  local function parse(bytes,offset)
+    local count,strings,length=u32(bytes,0),u32(bytes,4),u32(bytes,8)
+    local cursor,groups,prefix,tail=16,{},'', ''
+    for row=1,count do
+      local begin=cursor;local hash,n=u32(bytes,cursor),bytes:byte(cursor+5)
+      local types=cursor+5;local cells=math.floor((types+math.floor((n+3)/4)+3)/4)*4
+      cursor=cells+n*4;assert(cursor<=strings,'source effects require 32-bit event rows')
+      local raw=bytes:sub(begin+1,cursor)
+      if offset>0 then for i=0,n-1 do
+        local kind=math.floor(bytes:byte(types+math.floor(i/4)+1)/2^((i%4)*2))%4
+        if kind==0 then local at=cells+i*4;local value=u32(bytes,at)
+          if value~=4294967295 then raw=put(raw,at-begin,le(value+offset,4)) end
+        end
+      end end
+      if hash==0x724243f8 then
+        groups[#groups+1]={frame=u32(bytes,cells),stage=u32(bytes,cells+8),rows=1,data=raw}
+      elseif hash==0x2f2a5b39 then
+        assert(#groups>0,'source effect args without header');local g=groups[#groups];g.data=g.data..raw;g.rows=g.rows+1
+      elseif #groups==0 then prefix=prefix..raw else tail=tail..raw end
+    end
+    assert(strings-cursor>=0 and strings-cursor<16,'invalid effect command rows')
+    local pool=bytes:sub(strings+1,strings+length)
+    local footer=math.floor((strings+length+15)/16)*16
+    return groups,prefix,tail,pool,bytes:sub(footer+1),count
+  end
+  local a,prefix,tail,pool,suffix,count=parse(target,0)
+  local b,fp,ft,other,_,extra=parse(fragment,#pool)
+  assert(fp=='' and ft=='','fragment must contain only event commands')
+  for _,g in ipairs(b) do a[#a+1]=g end
+  for i,g in ipairs(a) do g.order=i end
+  table.sort(a,function(x,y)if x.frame~=y.frame then return x.frame<y.frame end;if x.stage~=y.stage then return x.stage<y.stage end;return x.order<y.order end)
+  local pieces={prefix};for _,g in ipairs(a) do pieces[#pieces+1]=g.data end;pieces[#pieces+1]=tail
+  local body=table.concat(pieces);local strings=16+#body;local length=#pool+#other+#marker
+  local header=put(put(put(target:sub(1,16),0,le(count+extra,4)),4,le(strings,4)),8,le(length,4))
+  local padding=string.rep(string.char(0),(16-(strings+length)%16)%16)
+  return event_counts(header..body..pool..other..marker..padding..suffix)
+end
 local function install()
   assert(VRFW.files and VRFW.files.serve and VRFW.files.redirect,'runtime file serving unavailable')
   local by={}
   for _,r in ipairs(VRFW.table.rows('skill/skill')) do by[VRFW.ids.unsigned(r.skill_id)]=r end
-  local count=0
+  local count,variants=0,0
   for _,event in ipairs(events) do
     local id=VRFW.technique(event.skill)
     local row=by[VRFW.ids.unsigned(id)]
@@ -248,7 +355,16 @@ local function install()
     if #event.spans>0 then
       local path='data/common/event_cfg/eff/'..name..'_eff.cfg.bin'
       local bytes=VRFW.files.game_read(path);assert(type(bytes)=='string','missing authored effect commands')
-      local fixed=visible_actors(bytes,event.spans)
+      local fixed=bytes
+      for _,fragment in ipairs(event.effects or {}) do fixed=merge_effects(fixed,unhex(fragment)) end
+      fixed=visible_actors(fixed,event.spans)
+      -- The menu preview clones the canonical event resource before the
+      -- engine's path redirects run. Publish the same repaired EFF there too;
+      -- retain the private match redirect and identical animation/model data.
+      -- Repeat this on warm installs even if game_read already follows a
+      -- persisted private redirect and fixed equals bytes.
+      local published,publish_error=VRFW.files.serve(path,fixed)
+      assert(published,'canonical effect serve: '..tostring(publish_error))
       if fixed~=bytes then
         local private='data/common/event/cm_native_tracks/'..owner..'/'..name..'_eff.cfg.bin'
         local ok,err=VRFW.files.serve(private,fixed);assert(ok,'serve: '..tostring(err))
@@ -266,12 +382,25 @@ local function install()
           local private='data/common/event/cm_native_tracks/'..owner..'/'..file
           local ok,err=VRFW.files.serve(private,fixed);assert(ok,'serve: '..tostring(err))
           ok,err=VRFW.files.redirect(path,private);assert(ok,'redirect: '..tostring(err))
+          -- Match actors may request p01..p09 (the observed keeper uses p04),
+          -- whereas the menu carrier requests p00. Generated authored motion
+          -- is the same for these variants: route them to the complete bank
+          -- too, rather than falling through to the unpatched generated pack.
+          -- Native source-only side banks must keep their own variant choice.
+          if p.banks.G4MT and p.actor:match('_p00$') then
+            for variation=1,9 do
+              local alias=path:gsub('_p00_',string.format('_p%02d_',variation))
+              assert(alias~=path,'missing authored variation token')
+              ok,err=VRFW.files.redirect(alias,private);assert(ok,'variant redirect: '..tostring(err))
+              variants=variants+1
+            end
+          end
           count=count+1
         end
       end
     end
   end
-  info('installed native face/material/visibility and authored point/ball tracks in '..count..' private animation pack(s)')
+  info('installed native face/material/visibility and authored point/ball tracks in '..count..' private animation pack(s), '..variants..' authored variation alias(es)')
 end
 local ok,why=pcall(install)
 if not ok then warn('native animation tracks not installed: '..tostring(why)) end

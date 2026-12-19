@@ -1,7 +1,8 @@
 using System;using System.Collections.Generic;using System.IO;using System.Linq;using System.Text;using G4Composition;using G4Runtime;using UnityEngine;
 
 internal static class HissatsuEffectAssets {
- internal static void Write(string root,string stem,EffectLayer layer,MotionMakerDocument doc,MotionRuntime runtime){
+ internal static void Write(string root,string stem,EffectLayer layer,MotionMakerDocument doc,MotionRuntime runtime,HissatsuEffectSampling.Samples sampled=null,string objectPath=null){
+  if(objectPath!=null&&!objectPath.StartsWith("effect/",StringComparison.Ordinal))throw new InvalidDataException("Event effect object must be exported under effect/ for framework indexing.");
   bool custom=layer.IsCustom;var effects=runtime.EffectLayers;var actor=custom?HissatsuActor.Resource("Effect export template","effect/event/ev63/ev63004600/ev63004600.g4pkm",runtime.Root.transform):effects.ExportActor(layer);
   try{
    string source=actor.ResourcePath;var blocks=G4AnimationBank.Package(File.ReadAllBytes(source),source);if(!blocks.TryGetValue("G4MD",out var metadata))throw new InvalidDataException("Effect resource has no mesh metadata: "+source);
@@ -19,6 +20,10 @@ internal static class HissatsuEffectAssets {
    else if(custom){var bytes=BinaryFbxExporter.Encode(scene);var settings=UniformFbxReader.Read(bytes).BindAutomatically(bytes,"effect.fbx",rig);settings.flipV=false;settings.meshSlots=new[]{slot};var sourceColors=custom||layer.colors.Any(c=>c.enabled&&c.replaceColor)?Enumerable.Repeat(new Color32(255,255,255,255),triangles.Length).ToArray():selected.Colors?.Length==positions.Length?triangles.Select(i=>selected.Colors[i]).ToArray():null;var result=UniformFbxWriter.Build(metadata,geometry,settings,rig,vertexColors:sourceColors);metadata=result.Metadata;geometry=result.Geometry;}
    else{metadata=(byte[])metadata.Clone();var reader=new G4ModelParser.Binary(metadata,"Native effect scope");int table=reader.U16(4);for(int i=0;i<reader.U16(0x20);i++)if(i!=slot){Array.Clear(metadata,table+i*0x50+8,8);Array.Clear(metadata,table+i*0x50+0x30,4);}}
    if(!custom&&layer.colors.Any(c=>c.enabled&&c.replaceColor))geometry=HissatsuEffectNames.NeutralVertexHue(metadata,geometry,slot);
+   // Empty mesh descriptors alone do not remove their vertex/index buffers.
+   // Each private effect needs only its selected mesh, not another copy of
+   // the source event's complete geometry. Preserve its native bytes/layout.
+   var compact=CompactGeometry(metadata,geometry,slot);metadata=compact.Metadata;geometry=compact.Geometry;
    // Preserve the native shader/material contract and put authored geometry in
    // its selected slot. Every other mesh is empty in this private object.
    var model=G4ModelParser.Parse(metadata,geometry,"Export effect");var originalMaterial=model.Materials[selected.Material];var setup=CfgTable.Read(File.ReadAllBytes(Path.ChangeExtension(source,".objbin")),source);
@@ -49,10 +54,17 @@ internal static class HissatsuEffectAssets {
     string rel=row.Text(1).Replace("#/","").Replace('\\','/');string texturePath=Path.Combine(DumpDataManager.Dx11Path,rel);if(!File.Exists(texturePath))texturePath=Path.Combine(DumpDataManager.CommonPath,rel);
     foreach(var texture in RawTexture.Read(File.ReadAllBytes(texturePath),texturePath))available.Add(texture.Hash);
    }
-   metadata=HissatsuEffectNames.Apply(metadata,stem,out var privateTextures,available);model=G4ModelParser.Parse(metadata,geometry,"Private effect");var material=model.Materials[selected.Material];
+   available.IntersectWith(originalMaterial.TextureHashes);
+   var sourceUvTargets=new HashSet<uint>();var sourceUvReader=new G4ModelParser.Binary(metadata,"Selected effect samplers");
+   int sourceBias=sourceUvReader.U16(10)*4,sourceRecord=sourceBias+sourceUvReader.U16(0x64)*4+selected.Material*16;
+   int sourceStart=sourceUvReader.U16(sourceRecord+14),sourceCount=sourceUvReader.U8(sourceRecord+12);
+   for(int i=0;i<sourceCount;i++)sourceUvTargets.Add(sourceUvReader.U32(sourceBias+sourceUvReader.U16(0x7a)*4+(sourceStart+i)*4));
+   metadata=HissatsuEffectNames.Apply(metadata,stem,out var privateTextures,available,out var privateUv);model=G4ModelParser.Parse(metadata,geometry,"Private effect");var material=model.Materials[selected.Material];
    var tracks=new Dictionary<uint,G4AnimationBank.Track>();var samples=new Dictionary<uint,List<MotionKey>>();var colors=new List<Color>();var gains=new List<float>();var parameters=new List<Vector4[]>();int frames=doc.lengthFrames;
    var obj=doc.objects.First(o=>o.id==layer.id);var names=custom?new[]{rig.Names[0]}:obj.bones.Select(b=>b.name).ToArray();if(names.Length==0)names=new[]{rig.Names[0]};
    Bounds animatedBounds=default;bool haveAnimatedBounds=false;
+   if(sampled!=null){samples=sampled.Bones;colors=sampled.Colors;gains=sampled.Gains;parameters=sampled.Parameters;animatedBounds=sampled.Bounds;haveAnimatedBounds=sampled.HaveBounds;}
+   else {
    for(int frame=0;frame<frames;frame++){
     runtime.Evaluate(frame,true);var rootPose=obj.Pose("",frame);bool visible=rootPose.visible&&render.enabled&&render.gameObject.activeInHierarchy&&frame>=layer.startFrame&&frame<=layer.endFrame;
     if(visible){var bounds=render.bounds;if(!haveAnimatedBounds){animatedBounds=bounds;haveAnimatedBounds=true;}else animatedBounds.Encapsulate(bounds);}
@@ -62,6 +74,7 @@ internal static class HissatsuEffectAssets {
      uint hash=rig.Hashes[at];if(!samples.TryGetValue(hash,out var list))samples[hash]=list=new();list.Add(pose);
     }
     var displayed=render.sharedMaterials[custom?0:selected.Material<render.sharedMaterials.Length?selected.Material:0];var edited=layer.colors.FirstOrDefault(c=>c.enabled);var color=edited!=null&&edited.replaceColor?edited.Sample(frame):displayed.color;if(displayed.HasProperty("_ModelOpacity"))color.a*=displayed.GetFloat("_ModelOpacity");colors.Add(color);gains.Add(displayed.HasProperty("_Gain")?displayed.GetFloat("_Gain")-1:0);parameters.Add(Enumerable.Range(0,8).Select(i=>displayed.HasProperty("_Param"+i)?displayed.GetVector("_Param"+i):Vector4.zero).ToArray());
+   }
    }
    foreach(var pair in samples){var track=new G4AnimationBank.Track{Target=pair.Key};for(int axis=0;axis<3;axis++){int k=axis;track.Curves.Add(Curve(1+k,frames,f=>new Vector4(pair.Value[f].scale[k],0,0,0)));track.Curves.Add(Curve(10+k,frames,f=>new Vector4(pair.Value[f].position[k]*(k==2?-1:1),0,0,0)));}track.Curves.Add(Curve(9,frames,f=>{var q=pair.Value[f].rotation;return new Vector4(-q.x,-q.y,q.z,q.w);}));tracks[pair.Key]=track;}
    var tint=new G4AnimationBank.Track{Target=G4TextureParser.Crc32(material.Name)};for(int i=0;i<4;i++){int axis=i;tint.Curves.Add(Curve(16+i,frames,f=>new Vector4(colors[f][axis],0,0,0)));}
@@ -73,7 +86,8 @@ internal static class HissatsuEffectAssets {
     // Material-only additions freeze their chosen source frame; original animated
     // additions keep their source UV timing, rebased to the authored cut.
     foreach(uint target in bank.Clips.SelectMany(c=>c.Tracks).Select(t=>t.Target).Distinct()){
-     var track=new G4AnimationBank.Track{Target=target};
+     if(!sourceUvTargets.Contains(target)||!privateUv.TryGetValue(target,out uint privateTarget))continue;
+     var track=new G4AnimationBank.Track{Target=privateTarget};
      foreach(var key in bank.Clips.SelectMany(c=>c.Tracks).Where(t=>t.Target==target).SelectMany(t=>t.Curves).Select(c=>(c.Type,c.Parameter)).Distinct()){
       var curve=Curve(key.Type,frames,f=>{
        var motion=effects.ExportMotion(layer,f,out float seconds);var clip=bank.Find(motion?.Name??"");
@@ -100,15 +114,33 @@ internal static class HissatsuEffectAssets {
     var nativeBounds=new[]{min.x,min.y,-max.z,max.x,max.y,-min.z};
     for(int axis=0;axis<6;axis++){BitConverter.GetBytes(nativeBounds[axis]).CopyTo(metadata,0x30+axis*4);BitConverter.GetBytes(nativeBounds[axis]).CopyTo(metadata,meshRecord+0x10+axis*4);}
    }
+   var scopedRig=HissatsuEffectSkeleton.Compact(blocks["G4SK"],metadata,tracks.Keys);
+   blocks["G4SK"]=scopedRig.Skeleton;metadata=scopedRig.Metadata;
    blocks["G4MD"]=metadata;blocks.Remove("G4MG");blocks["G4MT"]=HissatsuAnimationWriter.Bank("G4MT","c0100",frames,tracks.Values.ToArray());blocks["G4MA"]=HissatsuAnimationWriter.Bank("G4MA","c0100",frames,new[]{tint});var visibility=new G4AnimationBank.Track{Target=G4TextureParser.Crc32(model.Parts.First(p=>p.SourceMeshIndex==slot).Name)};visibility.Curves.Add(Curve(15,frames,f=>Vector4.one));blocks["G4VS"]=HissatsuAnimationWriter.Bank("G4VS","c0100",frames,new[]{visibility});
    if(uvTracks.Count>0)blocks["G4TP"]=HissatsuAnimationWriter.Bank("G4TP","c0100",frames,uvTracks);else blocks.Remove("G4TP");
    string directory="effect/event/cm/"+stem+"/";WriteFile(root,"data/common/"+directory+stem+".g4pkm",HissatsuAnimationWriter.Package(blocks,stem));WriteFile(root,"data/common/"+directory+stem+".g4mg",geometry);
-   int textureIndex=0;
-   foreach(var row in setup.Rows){if(row.Name=="OBJ_BGN")row.Values[0]=stem;if(row.Name!="SETUP_PARAM"||row.Values.Length<2)continue;string kind=row.Text(0);if(kind=="NonUniformScale")row.Values[1]=0L;if(kind=="Skeleton"||kind=="Anime")row.Values[1]="common/"+directory+stem+".g4pkm";if(kind!="Texture")continue;string rel=row.Text(1).Replace("#/","").Replace('\\','/');string path=Path.Combine(DumpDataManager.Dx11Path,rel);if(!File.Exists(path))path=Path.Combine(DumpDataManager.CommonPath,rel);if(!File.Exists(path))throw new FileNotFoundException("Effect texture container missing",path);var container=File.ReadAllBytes(path);var textures=RawTexture.Read(container,path);foreach(var patch in (string.IsNullOrEmpty(layer.parentId)?Enumerable.Empty<EffectTextureOverride>():doc.effects.First(e=>e.id==layer.parentId).textures).Concat(layer.textures)){string name=patch.slot.Split('|')[0];var texture=textures.FirstOrDefault(t=>t.Name==name);if(custom)texture=textures.FirstOrDefault(t=>t.Hash==originalMaterial.TextureHashes[0]);if(texture==null)continue;texture.Dds=UniformTextureCodec.ToDds(new UniformMakerTexture{fileName=name,extension=patch.extension,width=patch.width,height=patch.height,mipCount=1,bytesBase64=patch.bytesBase64});BitConverter.GetBytes((ushort)patch.width).CopyTo(texture.Descriptor,24);BitConverter.GetBytes((ushort)patch.height).CopyTo(texture.Descriptor,26);}
+   int textureIndex=0;var unusedTextureRows=new HashSet<CfgTable.Row>();
+   foreach(var row in setup.Rows){if(row.Name=="OBJ_BGN")row.Values[0]=stem;if(row.Name!="SETUP_PARAM"||row.Values.Length<2)continue;string kind=row.Text(0);if(kind=="NonUniformScale")row.Values[1]=0L;if(kind=="Skeleton"||kind=="Anime")row.Values[1]="common/"+directory+stem+".g4pkm";if(kind!="Texture")continue;string rel=row.Text(1).Replace("#/","").Replace('\\','/');string path=Path.Combine(DumpDataManager.Dx11Path,rel);if(!File.Exists(path))path=Path.Combine(DumpDataManager.CommonPath,rel);if(!File.Exists(path))throw new FileNotFoundException("Effect texture container missing",path);var container=File.ReadAllBytes(path);var textures=RawTexture.Read(container,path);textures.RemoveAll(t=>!originalMaterial.TextureHashes.Contains(t.Hash));if(textures.Count==0){unusedTextureRows.Add(row);continue;}foreach(var patch in (string.IsNullOrEmpty(layer.parentId)?Enumerable.Empty<EffectTextureOverride>():doc.effects.First(e=>e.id==layer.parentId).textures).Concat(layer.textures)){string name=patch.slot.Split('|')[0];var texture=textures.FirstOrDefault(t=>t.Name==name);if(custom)texture=textures.FirstOrDefault(t=>t.Hash==originalMaterial.TextureHashes[0]);if(texture==null)continue;texture.Dds=UniformTextureCodec.ToDds(new UniformMakerTexture{fileName=name,extension=patch.extension,width=patch.width,height=patch.height,mipCount=1,bytesBase64=patch.bytesBase64});BitConverter.GetBytes((ushort)patch.width).CopyTo(texture.Descriptor,24);BitConverter.GetBytes((ushort)patch.height).CopyTo(texture.Descriptor,26);}
     foreach(var texture in textures)if(privateTextures.TryGetValue(texture.Hash,out var renamed)){texture.Name=renamed;texture.Hash=G4TextureParser.Crc32(renamed);}
     string destination=directory+stem+"_"+(textureIndex++)+".g4tx";row.Values[1]="#/"+destination;WriteFile(root,"data/dx11/"+destination,RawTexture.WriteNativeLayout(container,container,textures));}
-   WriteFile(root,"data/common/"+directory+stem+".objbin",setup.Write());
+   setup.Rows.RemoveAll(r=>unusedTextureRows.Contains(r));
+   WriteFile(root,"data/common/"+(objectPath??directory+stem+".objbin"),setup.Write());
   }finally{if(custom)CharacterManager.DestroyRuntimeObject(actor.Root);}
+ }
+ internal static UniformFbxWriter.Result CompactGeometry(byte[] metadata,byte[] geometry,int slot){
+  var b=new G4ModelParser.Binary(metadata,"Effect geometry scope");int table=b.U16(4),count=b.U16(0x20);
+  if(slot<0||slot>=count)throw new InvalidDataException("Effect mesh slot outside model.");
+  for(int i=0;i<count;i++)if(i!=slot&&(b.Int(table+i*0x50+8)!=0||b.Int(table+i*0x50+12)!=0))throw new InvalidDataException("Effect geometry still contains another active mesh.");
+  int record=table+slot*0x50,stride=b.U16(record+0x3e)&255;if(stride==0)stride=0x44;
+  int vertexLength=checked(b.Int(record+8)*stride),indexLength=checked(b.Int(record+12)*2);
+  int vertexStart=b.Int(record),indexStart=checked(b.Int(0x5c)+b.Int(record+4));
+  if(vertexLength<=0||indexLength<=0||vertexStart<0||indexStart<0||vertexStart+(long)vertexLength>geometry.Length||indexStart+(long)indexLength>geometry.Length)throw new InvalidDataException("Effect geometry buffer outside model.");
+  int vertexBytes=checked((vertexLength+15)&~15);var mg=new byte[checked((vertexBytes+indexLength+15)&~15)];
+  Buffer.BlockCopy(geometry,vertexStart,mg,0,vertexLength);Buffer.BlockCopy(geometry,indexStart,mg,vertexBytes,indexLength);
+  var md=(byte[])metadata.Clone();void Int(int at,int value)=>BitConverter.GetBytes(value).CopyTo(md,at);
+  for(int i=0;i<count;i++){Int(table+i*0x50,0);Int(table+i*0x50+4,0);}
+  Int(0x50,vertexBytes);Int(0x54,indexLength);Int(0x5c,vertexBytes);
+  return new UniformFbxWriter.Result{Metadata=md,Geometry=mg};
  }
  // Use the retail single-panel mesh directly. Keep its layout, material,
  // rigid descriptor and node directory; no FBX conversion or skin palette.

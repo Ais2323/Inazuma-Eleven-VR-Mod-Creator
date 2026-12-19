@@ -21,8 +21,25 @@ internal static class HissatsuEffectNames {
   }
   return geometry;
  }
- internal static byte[] Apply(byte[] md,string stem,out Dictionary<uint,string> textures,ISet<uint> available){
-  md=(byte[])md.Clone();var b=new G4ModelParser.Binary(md,"Private effect names");int bias=b.U16(10)*4,textureTable=bias+b.U16(0x76)*4;var textureNames=new Dictionary<uint,string>();for(int i=0;i<b.U8(0x27);i++){uint old=b.U32(textureTable+i*4);if(!available.Contains(old))continue;string name=stem+"_T"+i;textureNames[old]=name;BitConverter.GetBytes(G4TextureParser.Crc32(name)).CopyTo(md,textureTable+i*4);}textures=textureNames;
+ internal static byte[] Apply(byte[] md,string stem,out Dictionary<uint,string> textures,ISet<uint> available)=>Apply(md,stem,out textures,available,out _);
+ internal static byte[] Apply(byte[] md,string stem,out Dictionary<uint,string> textures,ISet<uint> available,out Dictionary<uint,uint> uvTargets){
+  md=(byte[])md.Clone();var b=new G4ModelParser.Binary(md,"Private effect names");int bias=b.U16(10)*4,textureTable=bias+b.U16(0x76)*4;
+  // Containers load all their textures, including images unused by this mesh.
+  // Namespace those as well, so an edited private container cannot publish a
+  // texture under an original game's resource identity.
+  var textureNames=available.OrderBy(h=>h).Select((h,i)=>(h,name:stem+"_T"+i)).ToDictionary(p=>p.h,p=>p.name);
+  for(int i=0;i<b.U8(0x27);i++){uint old=b.U32(textureTable+i*4);if(textureNames.TryGetValue(old,out var name))BitConverter.GetBytes(G4TextureParser.Crc32(name)).CopyTo(md,textureTable+i*4);}textures=textureNames;
+  // G4TP uses a separate sampler identity table, not the material or texture
+  // name tables. Renaming those alone leaves native UV controllers shared.
+  uvTargets=new Dictionary<uint,uint>();int uvTable=bias+b.U16(0x7a)*4;
+  int uvCount=b.U16(0x2a);var uvHashes=new uint[uvCount];
+  for(int i=0;i<uvCount;i++){
+   int at=uvTable+i*4;uint old=b.U32(at);
+   if(!uvTargets.TryGetValue(old,out uint renamed)){renamed=G4TextureParser.Crc32(stem+"_U"+uvTargets.Count);uvTargets.Add(old,renamed);}
+   uvHashes[i]=renamed;BitConverter.GetBytes(renamed).CopyTo(md,at);
+  }
+  int lookup=bias+b.U16(0x80)*4,order=0;
+  foreach(int i in Enumerable.Range(0,uvCount).OrderBy(i=>uvHashes[i]))BitConverter.GetBytes(checked((ushort)i)).CopyTo(md,lookup+(order++)*2);
   byte[] Names(string[] names){using var s=new MemoryStream();using var w=new BinaryWriter(s);w.Write(new byte[names.Length*2]);for(int i=0;i<names.Length;i++){int at=(int)s.Position;s.Position=i*2;w.Write(checked((ushort)at));s.Position=at;w.Write(Encoding.ASCII.GetBytes(names[i]));w.Write((byte)0);}return s.ToArray();}
   byte[] Hashes(IEnumerable<uint> hashes){using var s=new MemoryStream();using var w=new BinaryWriter(s);foreach(uint h in hashes)w.Write(h);return s.ToArray();}
   for(int type=0;type<2;type++){b=new G4ModelParser.Binary(md,"Private effect names");int count=b.U16(type==0?0x20:0x22);var names=Enumerable.Range(0,count).Select(i=>stem+(type==0?"_G":"_M")+i).ToArray();var hashes=names.Select(G4TextureParser.Crc32).ToArray();md=G4CompositionWriter.ReplaceNativeSection(md,type==0?0x70:0x72,Hashes(hashes));md=G4CompositionWriter.ReplaceNativeSection(md,type==0?0x84:0x86,Names(names));using var indices=new MemoryStream();using var iw=new BinaryWriter(indices);foreach(int index in Enumerable.Range(0,count).OrderBy(i=>hashes[i]))iw.Write((ushort)index);md=G4CompositionWriter.ReplaceNativeSection(md,type==0?0x7c:0x7e,indices.ToArray());}

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -39,8 +40,12 @@ internal static class HissatsuFantasyExporter
         return count;
     }
     internal static void Export(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace)
+    { Drain(ExportSteps(documents,root,modNamespace)); }
+    internal static void Drain(IEnumerator task){try{while(task.MoveNext())if(task.Current is IEnumerator child)Drain(child);}finally{(task as IDisposable)?.Dispose();}}
+    internal static IEnumerator ExportSteps(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace)
     {
-        var docs=documents?.ToArray()??Array.Empty<HissatsuMakerDocument>();if(docs.Length==0)return;
+        var docs=documents?.ToArray()??Array.Empty<HissatsuMakerDocument>();if(docs.Length==0)yield break;
+        int completed=0,total=Math.Max(1,docs.Sum(d=>d.sequences.Sum(s=>s.clips.Count)));
         var catalog=new HissatsuCatalog();var nativeIds=new HashSet<uint>(catalog.Entries.Select(e=>e.Id));
         var keys=new HashSet<string>(StringComparer.Ordinal);var replacements=new HashSet<uint>();var generated=new HashSet<uint>();
         var techniques=new StringBuilder("type = \"VRFW.Hissatsu\"\nschema = 3\n");
@@ -98,15 +103,19 @@ internal static class HissatsuFantasyExporter
                         throw new InvalidDataException("Invalid imported Motion source: "+clip.sourceResource);
                 }
             }
+            // Runtime file redirects may survive a restart. A changed authored
+            // scene gets a new event resource identity; technique/manual IDs stay
+            // stable, so an old served animation cannot mask its replacement.
+            string sceneRevision=Token("native-authored-pose-v7-batch-layout-shader-bindings:"+Token(HissatsuNativeTracks.Runtime)+":"+UnityEngine.JsonUtility.ToJson(doc));
             int users=ParticipantCount(HissatsuEvent.Read(source.Event));
-            string Event(string native,string suffix){
+            IEnumerator Event(string native,string suffix,Action<string> ready){
                 var sequence=doc.sequences.FirstOrDefault(s=>s.eventName==native)??HissatsuClipSequence.From(HissatsuEvent.Read(native));
                 if(sequence.clips.Count==0)throw new InvalidDataException(source.Resource+": cannot export an empty "+suffix+" animation.");
                 string local="anim_"+token+"_"+suffix;
                 var skeleton=sequence.clips.Select(c=>HissatsuEvent.Read(c.EventFor(native))).Append(HissatsuEvent.Read(native))
                     .OrderByDescending(ParticipantCount).First();
                 int seats=Math.Max(ParticipantCount(skeleton),sequence.clips.Where(c=>c.IsAuthored||c.hasEffects).Select(c=>(c.hasEffects?c.effects.motion:c.authoredMotion).objects.Count(o=>o.kind==MotionObjectKind.Character)).DefaultIfEmpty(1).Max());
-                bool hasAuthored=sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
+                bool hasAuthored=sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local+":"+sceneRevision).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
                 animations.Append("\n[[event]]\nname = ").Append(Q(local)).Append("\nfrom = ").Append(Q(skeleton.Name)).Append('\n');
                 if(authoredId!=null)animations.Append("id = ").Append(Q(authoredId)).Append('\n');
                 users=Math.Max(users,seats);
@@ -137,7 +146,9 @@ internal static class HissatsuFantasyExporter
                             slot=skeleton.Cuts.LastOrDefault(cut=>skeleton.Commands.Any(c=>c.Code==HissatsuEvent.Motion&&c.Text(1)==cut.Name&&(c.Text(0)??"").StartsWith("b000001",StringComparison.OrdinalIgnoreCase)))?.Name
                                 ??throw new InvalidDataException("Authored ball requires a native slot with a ball actor: "+skeleton.Name);
                         }
-                        animations.Append("  ").Append(authored.Cut(token+"_"+suffix,local,authoredId,outputCut,clip,slot)).Append(",\n");continue;
+                        string authoredCut=null;
+                        yield return authored.CutSteps(token+"_"+suffix,local,authoredId,outputCut,clip,slot,value=>authoredCut=value,p=>Loading.UpdateProgress(35+(int)(55*(completed+p)/total)));
+                        animations.Append("  ").Append(authoredCut).Append(",\n");completed++;continue;
                     }
                     string from=clip.EventFor(native);var ev=HissatsuEvent.Read(from);
                     if(ev.Cuts.Count(c=>c.Name==clip.motion)!=1)throw new InvalidDataException("Ambiguous native Motion name: "+from+" / "+clip.motion);
@@ -158,13 +169,16 @@ internal static class HissatsuFantasyExporter
                         if(sourceSeats<seats)nativeHide.AddRange(Enumerable.Range(sourceSeats,seats-sourceSeats).Select(i=>"s"+i.ToString("D2")));
                     }
                     if(nativeHide.Count>0)animations.Append(", hide = [").Append(string.Join(", ",nativeHide.Distinct().Select(Q))).Append("]");
-                    animations.Append(" },\n");
+                    animations.Append(" },\n");completed++;
+                    Loading.UpdateProgress(35+55*completed/total);yield return null;
                 }
                 animations.Append("]\n");
-                nativeTracks.Add(doc.isNew?qualified:source.Resource,suffix=="normal"?"event_id_name":"fail_event_id_name",sequence,native);
-                return modNamespace+"."+local;
+                nativeTracks.Add(doc.isNew?qualified:source.Resource,suffix=="normal"?"event_id_name":"fail_event_id_name",sequence,native,authored,local);
+                ready(modNamespace+"."+local);
             }
-            string normal=Event(source.Event,"normal"),alternate=string.IsNullOrEmpty(source.AlternateEvent)?null:Event(source.AlternateEvent,"alternate");
+            string normal=null,alternate=null;
+            yield return Event(source.Event,"normal",value=>normal=value);
+            if(!string.IsNullOrEmpty(source.AlternateEvent))yield return Event(source.AlternateEvent,"alternate",value=>alternate=value);
             techniques.Append(doc.isNew?"\n[[technique]]\nname = "+Q(key)+"\nbase = "+Q(source.Resource)+"\nmanual = true\n":"\n[[edit]]\ntarget = "+Q(source.Resource)+"\n");
             // Keep the persistent technique name: changing it would orphan owned manuals.
             if(doc.isNew)techniques.Append("series = \"mod\"\n");

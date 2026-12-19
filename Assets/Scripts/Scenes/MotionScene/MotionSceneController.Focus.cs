@@ -75,6 +75,7 @@ public sealed partial class MotionSceneController
         }
         if (selected.kind == MotionObjectKind.Camera)
             return new Bounds(selected.Pose("", frame).position, Vector3.one * .6f);
+        if(selected.kind==MotionObjectKind.Effect&&doc.effects.Any(e=>e.id==selected.id&&e.assembly)){var renderers=EffectAssemblies.Members(doc,selected.id).SelectMany(e=>runtime.EffectLayers.Root(e.id)?.GetComponentsInChildren<Renderer>()??Array.Empty<Renderer>()).Where(r=>r.enabled&&r.gameObject.activeInHierarchy).Distinct().ToArray();if(renderers.Length>0){var b=renderers[0].bounds;foreach(var renderer in renderers.Skip(1))b.Encapsulate(renderer.bounds);return b;}}
         if(selected.kind==MotionObjectKind.Effect){var effect=ObjectRoot(selected);var renderers=effect==null?Array.Empty<Renderer>():effect.GetComponentsInChildren<Renderer>();if(renderers.Length>0){var b=renderers[0].bounds;foreach(var renderer in renderers.Skip(1))b.Encapsulate(renderer.bounds);return b;}return new Bounds(runtime.World(selected,"",frame).GetColumn(3),Vector3.one*.5f);}
         if (runtime.Actors.TryGetValue(selected.id, out var actor))
         {

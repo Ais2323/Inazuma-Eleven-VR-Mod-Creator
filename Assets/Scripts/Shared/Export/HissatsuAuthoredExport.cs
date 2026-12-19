@@ -2,28 +2,67 @@ using System;using System.Collections;using System.Collections.Generic;using Sys
 
 internal sealed class HissatsuAuthoredExport {
  readonly string root,ns;readonly StringBuilder cameras=new(),effects=new("type = \"VRFW.Effect\"\nschema = 1\n");
+ readonly Dictionary<(string local,string cut),Dictionary<string,string>> actorBanks=new();
+ readonly Dictionary<string,int> effectActors=new(StringComparer.Ordinal);
+ internal IEnumerable<KeyValuePair<string,string>> ActorBanks(string local,string cut)=>actorBanks.TryGetValue((local,cut),out var banks)?banks:Enumerable.Empty<KeyValuePair<string,string>>();
  internal HissatsuAuthoredExport(string root,string ns){this.root=root;this.ns=ns;}
  static string AssetName(string text){using var sha=System.Security.Cryptography.SHA256.Create();return "cm"+BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-","").Substring(0,24).ToLowerInvariant();}
  static string Q(string text)=>Newtonsoft.Json.JsonConvert.ToString(text);
  static void Drain(IEnumerator task){try{while(task.MoveNext())if(task.Current is IEnumerator child)Drain(child);}finally{(task as IDisposable)?.Dispose();}}
- internal string Cut(string token,string local,string nativeEvent,string outputCut,HissatsuMotionClip clip,string slot){
-  var doc=(clip.hasEffects?clip.effects.motion:clip.authoredMotion).Copy();doc.Validate();
+ internal string Cut(string token,string local,string nativeEvent,string outputCut,HissatsuMotionClip clip,string slot){string result=null;Drain(CutSteps(token,local,nativeEvent,outputCut,clip,slot,value=>result=value));return result;}
+ internal IEnumerator CutSteps(string token,string local,string nativeEvent,string outputCut,HissatsuMotionClip clip,string slot,Action<string> ready,Action<float> progress=null){
+  Loading.UpdateText("Load export clip "+outputCut);yield return null;
+  var doc=(clip.hasEffects?clip.effects.motion:clip.authoredMotion).Copy();
+  doc.Validate();
   if(doc.objects.Count(o=>o.kind==MotionObjectKind.Character)>4)throw new InvalidDataException("Authored export supports up to four character seats.");
   if(doc.lengthFrames>65535)throw new InvalidDataException("Authored clip exceeds the native 65535-frame limit.");
   if(doc.objects.Any(o=>o.kind==MotionObjectKind.Character&&(o.role==MotionCharacterRole.Opponent||o.role==MotionCharacterRole.OpponentKeeper)))throw new InvalidDataException("Authored opponent/keeper actor bindings are not supported by this export yet.");
-  string key=G4Runtime.G4TextureParser.Crc32Utf8(ns).ToString("x8")+"_"+token+"_"+outputCut;string glb="assets/anims/"+key+".glb";string path=Path.Combine(root,glb);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllBytes(path,HissatsuMotionGlb.Encode(doc));
+  string key=G4Runtime.G4TextureParser.Crc32Utf8(ns).ToString("x8")+"_"+token+"_"+outputCut;string glb="assets/anims/"+key+".glb";string path=Path.Combine(root,glb);Directory.CreateDirectory(Path.GetDirectoryName(path));var glbBytes=HissatsuMotionGlb.Encode(doc);File.WriteAllBytes(path,glbBytes);
+  actorBanks.Add((local,outputCut),HissatsuAuthoredActorBanks.Write(glbBytes,doc.lengthFrames,outputCut,root,key));
+  // Menu previews clone the framework-built event before runtime file serving.
+  // Apply the same authored-character visibility policy at build time, so both
+  // paths see the repair. Pose scale still controls authored hidden characters.
+  int partnerSeat=1;
+  foreach(var character in doc.objects.Where(o=>o.kind==MotionObjectKind.Character)){
+   int seat=character.role==MotionCharacterRole.Initiator?0:partnerSeat++;
+   string actor="c00<TYPE><NO>_s"+seat.ToString("D2")+"_p<VARIATION>";
+   effects.Append("\n[[event_command]]\nevent = ").Append(Q(nativeEvent)).Append("\nlist = \"eff\"\ncommand = \"CMD_AFE3804D\"\ncuts = [").Append(Q(outputCut)).Append("]\nargs = [").Append(Q(actor)).Append(", 0]\nset = [").Append(Q(actor)).Append(", 1]\n");
+   effects.Append("\n[[event_command]]\nevent = ").Append(Q(nativeEvent)).Append("\nlist = \"eff\"\ncommand = \"CMD_C3FB5CC5\"\ncuts = [").Append(Q(outputCut)).Append("]\nargs = [").Append(Q(actor)).Append(", \"body_aura_the_boyon\", 0]\nset = [").Append(Q(actor)).Append(", \"body_aura_the_boyon\", 1]\n");
+  }
   cameras.Append("\n[[camera]]\nevent = ").Append(Q(ns+"."+local)).Append("\ncut = ").Append(Q(outputCut)).Append("\nglb = ").Append(Q(glb)).Append("\naction = \"camera\"\n");
   if(clip.hasEffects){
    var owner=new GameObject("Authored effect export");var cameraObject=new GameObject("Authored export camera");var camera=cameraObject.AddComponent<Camera>();camera.enabled=false;var runtime=new MotionRuntime(doc,owner.transform,camera);
-   try{Drain(runtime.Load(()=>false));int number=0;foreach(var layer in doc.effects){
-     if(layer.ballAura)throw new InvalidDataException("Shared ball aura export is not supported yet.");
-     if(string.IsNullOrEmpty(layer.part))continue;
-     if(layer.part.StartsWith("particle:",StringComparison.Ordinal))throw new InvalidDataException("Particle emitter export is not supported yet: "+layer.actor+" / "+layer.part);
-     string stem=AssetName(ns+"|"+key+"|"+(number++));Loading.UpdateText("Export effect "+outputCut+" / "+layer.part);HissatsuEffectAssets.Write(root,stem,layer,doc,runtime);
-     effects.Append("\n[[event_effect]]\nevent = ").Append(Q(nativeEvent)).Append("\nobject = ").Append(Q("effect/event/cm/"+stem+"/"+stem+".objbin")).Append("\nactor = ").Append(Q(stem)).Append("\ncuts = [").Append(Q(outputCut)).Append("]\noffset = 0\nuntil_cut = ").Append(Q(outputCut)).Append("\nuntil_offset = ").Append(doc.lengthFrames).Append("\nclips = { ").Append(outputCut).Append(" = \"c0100\" }\n");
+   try{yield return runtime.Load(()=>false);
+    var layers=doc.effects.Where(l=>!string.IsNullOrEmpty(l.part)).ToArray();
+    if(doc.effects.Any(l=>l.ballAura))throw new InvalidDataException("Shared ball aura export is not supported yet.");
+    if(layers.Any(l=>l.part.StartsWith("particle:",StringComparison.Ordinal)))throw new InvalidDataException("Particle emitter export is not supported yet.");
+    var sampled=new Dictionary<string,HissatsuEffectSampling.Samples>();
+    if(layers.Length>0)yield return HissatsuEffectSampling.All(layers,doc,runtime,sampled,p=>progress?.Invoke(p*.65f));
+    var batchInputs=new List<HissatsuEffectBatch.Input>();
+    int number=0;foreach(var layer in layers){
+     string stem=AssetName(ns+"|"+key+"|"+(number++));Loading.UpdateText("Export effect "+outputCut+" / "+number+" / "+layers.Length+" / "+layer.part);yield return null;
+     // The framework indexes event objects under effect/, even when a file
+     // outside that subtree is present in the general game-file overlay.
+     string objectPath="effect/cm/"+stem+".objbin";
+     HissatsuEffectAssets.Write(root,stem,layer,doc,runtime,sampled[layer.id],objectPath);sampled.Remove(layer.id);
+     batchInputs.Add(HissatsuEffectBatch.Load(root,stem));
+     progress?.Invoke(.65f+.35f*number/layers.Length);
+     yield return null;
+    }
+    int batchNumber=0;
+    for(int first=0;first<batchInputs.Count;){
+     var batch=new List<HissatsuEffectBatch.Input>();string signature=HissatsuEffectBatch.Signature(batchInputs[first].Setup);
+     while(first<batchInputs.Count&&batch.Count<8&&HissatsuEffectBatch.Signature(batchInputs[first].Setup)==signature)batch.Add(batchInputs[first++]);
+     string stem=AssetName(ns+"|"+key+"|batch|"+(batchNumber++));
+     string objectPath=HissatsuEffectBatch.Write(root,stem,batch);
+     int actorIndex=effectActors.TryGetValue(nativeEvent,out int next)?next:0;
+     if(actorIndex>65535)throw new InvalidDataException("Too many effect actors in one event.");
+     effectActors[nativeEvent]=actorIndex+1;string actorName="cm"+actorIndex.ToString("x4");
+     effects.Append("\n[[event_effect]]\nevent = ").Append(Q(nativeEvent)).Append("\nobject = ").Append(Q(objectPath)).Append("\nactor = ").Append(Q(actorName)).Append("\ncuts = [").Append(Q(outputCut)).Append("]\noffset = 0\nuntil_cut = ").Append(Q(outputCut)).Append("\nuntil_offset = ").Append(doc.lengthFrames).Append("\nclips = { ").Append(outputCut).Append(" = \"c0100\" }\n");
+     yield return null;
     }}finally{runtime.Dispose();CharacterManager.DestroyRuntimeObject(owner);CharacterManager.DestroyRuntimeObject(cameraObject);}
   }
-  return "{ glb = "+Q(glb)+", action = \"motion\", slot = "+Q(slot)+", effects = false"+(doc.objects.Any(o=>o.kind==MotionObjectKind.Ball)?"":", hide = [\"b000001_s00_p<VARIATION>\"]")+" }";
+  ready("{ glb = "+Q(glb)+", action = \"motion\", slot = "+Q(slot)+", effects = false"+(doc.objects.Any(o=>o.kind==MotionObjectKind.Ball)?"":", hide = [\"b000001_s00_p<VARIATION>\"]")+" }");
  }
  internal void Finish(StringBuilder animations){animations.Append(cameras);if(effects.Length>30){string path=Path.Combine(root,"content/effects/hissatsumaker.toml");Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,effects.ToString(),new UTF8Encoding(false));}}
 }

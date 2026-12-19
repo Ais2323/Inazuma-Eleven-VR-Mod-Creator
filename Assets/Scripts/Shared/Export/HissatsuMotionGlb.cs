@@ -2,6 +2,18 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
 
 // VRFW.anim/2 consumes actor|bone channels and a separate camera action.
 internal static class HissatsuMotionGlb {
+ internal static byte[] BallVisibility(int frames,string cut){
+  string path=Path.Combine(DumpDataManager.CommonPath,"chr/b000001/b000001.g4pkm");
+  var blocks=G4Runtime.G4AnimationBank.Package(File.ReadAllBytes(path),path);
+  var md=new G4Runtime.G4ModelParser.Binary(blocks["G4MD"],"Authored ball visibility");
+  int bias=md.U16(10)*4,hashes=bias+md.U16(0x70)*4;
+  var tracks=new List<G4Runtime.G4AnimationBank.Track>();
+  for(int i=0;i<md.U16(0x20);i++){
+   var track=new G4Runtime.G4AnimationBank.Track{Target=md.U32(hashes+i*4)};
+   track.Curves.Add(new G4Runtime.G4AnimationBank.Curve{Type=15,Step=true,Frames=new ushort[]{0},Values=new[]{Vector4.one}});tracks.Add(track);
+  }
+  return HissatsuAnimationWriter.Bank("G4VS",cut,frames,tracks);
+ }
  // The framework can omit identity GLB scale channels. Native playback retains
  // the previous cut's value for an omitted channel (the Q-defense opening sets
  // c_c_1_0/c_add_1_0 to 2). Keep a complete authored ball bank for runtime serving.
@@ -82,7 +94,10 @@ internal static class HissatsuMotionGlb {
    }
   }
   int partner=1;var used=new HashSet<string>();
-  foreach(var obj in doc.objects.Where(o=>o.kind==MotionObjectKind.Character||o.kind==MotionObjectKind.Ball)){
+  foreach(var sourceObject in doc.objects.Where(o=>o.kind==MotionObjectKind.Character||o.kind==MotionObjectKind.Ball)){
+   // Filling a newly added object's native rig must not mutate the save or
+   // alter the authored-scene fingerprint during export.
+   var obj=sourceObject.bones.Count==0?JsonUtility.FromJson<MotionObject>(JsonUtility.ToJson(sourceObject)):sourceObject;
    bool ball=obj.kind==MotionObjectKind.Ball;string actor=ball?(string.IsNullOrEmpty(obj.sourceActor)?"b000001_s00_p00":obj.sourceActor):"c000101_s"+(obj.role==MotionCharacterRole.Initiator?0:partner++).ToString("D2")+"_p00";
    if(!used.Add(actor))throw new InvalidDataException("Duplicate native motion actor: "+actor);
    if(obj.bones.Count==0){var owner=new GameObject("Motion export rig");try{

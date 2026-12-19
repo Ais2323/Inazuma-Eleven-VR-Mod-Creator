@@ -25,6 +25,8 @@ public sealed partial class EffectSceneController {
   var data=SelectedColor;var color=DisplayedColor;if(!colorPicking)colorImage.color=color;for(int i=0;i<4;i++)if(!colorInputs[i].isFocused)colorInputs[i].SetTextWithoutNotify(color[i].ToString("0.####",CultureInfo.InvariantCulture));replaceColorToggle.interactable=editor.Runtime.EffectLayers.CanReplaceColor(Selected,data.material);replaceColorToggle.SetIsOnWithoutNotify(data.replaceColor);colorResetButton.interactable=data.enabled;colorRefreshing=false;
  }
  void Update(){
+  if(UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame==true){if(assetLoading)Loading.Cancel();else if(addPanel.activeSelf&&!skillPicker.gameObject.activeSelf)closeAddButton.onClick.Invoke();}
+  UpdateAssetPreview();
   if(focusAdded&&!Loading.IsRunning){focusAdded=false;editor.FocusSelected();}
   if(!colorPicking)return;if(colorPicker==null||!colorPicker.gameObject.activeInHierarchy){colorPicking=false;editor.EndEdit();RefreshColors();return;}var value=colorImage.color;if(value==pickerDisplayed)return;pickerDisplayed=value;var layer=editor.Document.effects.FirstOrDefault(e=>e.id==pickerLayer);var data=layer?.colors.FirstOrDefault(c=>c.material==pickerMaterial);if(data==null)return;data.enabled=true;data.Put(pickerFrame,value);editor.RefreshEffectTimeline();
  }

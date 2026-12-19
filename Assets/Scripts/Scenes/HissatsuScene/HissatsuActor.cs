@@ -40,7 +40,7 @@ internal sealed class HissatsuActor
             if(effectVisuals!=null)return effectVisuals;
             effectVisuals=new();
             for(int i=0;i<skins.Count;i++){var skin=skins[i];var t=skin.Renderer.transform;effectVisuals.Add(new EffectVisual{Id="mesh:"+i,Label=skin.Part.Name+" ["+skin.Part.SourceMeshIndex+"]",Renderer=skin.Renderer,PivotBone=skin.Rigid,BoneIndices=EffectBoneIndices(skin),Position=t.localPosition,Rotation=t.localRotation,Scale=t.localScale});}
-            var particles=Root.GetComponentsInChildren<ParticleSystem>(true);for(int i=0;i<particles.Length;i++){var ps=particles[i];var t=ps.transform;effectVisuals.Add(new EffectVisual{Id="particle:"+i,Label=ps.name,Renderer=ps.GetComponent<Renderer>(),Particle=ps,BoneIndices=Array.Empty<int>(),Position=t.localPosition,Rotation=t.localRotation,Scale=t.localScale});}
+            var particles=Root.GetComponentsInChildren<ParticleSystem>(true);for(int i=0;i<particles.Length;i++){var ps=particles[i];var t=ps.transform;string node=ps.name.EndsWith(" particles",StringComparison.Ordinal)?ps.name.Substring(0,ps.name.Length-10):ps.name;int pivot=Rig.ByHash.TryGetValue(G4TextureParser.Crc32(node),out int found)?found:-1;effectVisuals.Add(new EffectVisual{Id="particle:"+i,Label=ps.name,Renderer=ps.GetComponent<Renderer>(),Particle=ps,BoneIndices=Array.Empty<int>(),PivotBone=pivot,Position=t.localPosition,Rotation=t.localRotation,Scale=t.localScale});}
             return effectVisuals;
         }
     }
@@ -54,7 +54,7 @@ internal sealed class HissatsuActor
         try{ApplyMotionPose(source,frame,false);if(visual.Particle==null){UpdateMeshes(null,visual.Renderer);ApplyBillboards(camera,visual.Renderer);}foreach(var bone in source.bones)visual.BonePose[bone.name]=Pose[Rig.ByHash[G4TextureParser.Crc32(bone.name)]];return visual.BonePose;}
         finally{Array.Copy(effectMatrices,matrices,matrices.Length);Array.Copy(effectPose,Pose,Pose.Length);Array.Copy(effectAnimated,animated,animated.Length);Array.Copy(effectPosition,animatedPosition,animatedPosition.Length);Array.Copy(effectRotation,animatedRotation,animatedRotation.Length);Array.Copy(effectScale,animatedScale,animatedScale.Length);}
     }
-    internal void ResetEffectVisuals(){if(effectVisuals==null)return;foreach(var item in effectVisuals){var t=item.Renderer.transform;t.SetLocalPositionAndRotation(item.Position,item.Rotation);t.localScale=item.Scale;}}
+    internal void ResetEffectVisuals(){if(effectVisuals==null)return;foreach(var item in effectVisuals){var t=item.Renderer.transform;t.SetLocalPositionAndRotation(item.Position,item.Rotation);t.localScale=item.Scale;if(item.Particle!=null)item.Renderer.enabled=true;}}
     static readonly Matrix4x4 Mirror=Matrix4x4.Scale(new Vector3(1,1,-1));
     static G4Skeleton ReadRig(byte[] bytes,string path)
     {
