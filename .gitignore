@@ -19,6 +19,7 @@
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 *.log
+fantasy-manual-numbers.json*
 
 # By default unity supports Blender asset imports, *.blend1 blender files do not need to be committed to version control.
 *.blend1
@@ -110,3 +111,23 @@ InitTestScene*.unity*
 # Local editor settings and personal export paths
 /Assets/setting.json
 /Assets/setting.json.meta
+
+# Local test projects, diagnostics, exported test mods, and regression backups
+/.scratch_cfg/
+/Diagnostics/
+/Docs/CommunityCompatibilityReview.md
+
+# Unity editor recovery scenes (not used by the application)
+/Assets/_Recovery/
+/Assets/_Recovery.meta
+
+# Native/tool build outputs; retain their sources, build scripts, and licenses
+/Native/**/[Bb]in/
+/Native/**/[Oo]bj/
+/Tools/**/[Bb]in/
+/Tools/**/[Oo]bj/
+
+# Python tool caches
+__pycache__/
+*.pyc
+*.pyo
