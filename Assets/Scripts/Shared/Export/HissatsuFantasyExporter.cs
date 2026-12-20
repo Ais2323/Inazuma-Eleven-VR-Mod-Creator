@@ -94,6 +94,8 @@ internal static class HissatsuFantasyExporter
             }
             if(doc.isNew){uint id=G4TextureParser.Crc32Utf8(qualified);if(nativeIds.Contains(id)||!generated.Add(id))throw new InvalidDataException("Generated skill ID collision: "+qualified);}
             uint nameId=G4TextureParser.Crc32Utf8(qualified+"_name"),descId=G4TextureParser.Crc32Utf8(qualified+"_description");
+            string telopId="cm_tl_"+Token(qualified).Substring(0,16),telopInfo=qualified+".telop";
+            yield return HissatsuTelopExport.Write(root,doc,source.Resource,telopId,telopInfo,doc.hasGameplaySettings&&doc.gameplay.hasElement?doc.gameplay.element:source.Gameplay.element);
             if(!generated.Add(nameId)||!generated.Add(descId))throw new InvalidDataException("Generated skill text ID collision: "+qualified);
             foreach(var sequence in doc.sequences){
                 if(sequence.eventName!=source.Event&&sequence.eventName!=source.AlternateEvent)throw new InvalidDataException("Playlist does not belong to skill: "+sequence.eventName);
@@ -119,6 +121,7 @@ internal static class HissatsuFantasyExporter
                 int seats=Math.Max(ParticipantCount(skeleton),sequence.clips.Where(c=>c.IsAuthored||c.hasEffects).Select(c=>(c.hasEffects?c.effects.motion:c.authoredMotion).objects.Count(o=>o.kind==MotionObjectKind.Character)).DefaultIfEmpty(1).Max());
                 bool hasAuthored=sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local+":"+sceneRevision).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
                 animations.Append("\n[[event]]\nname = ").Append(Q(local)).Append("\nfrom = ").Append(Q(skeleton.Name)).Append('\n');
+                animations.Append("telop = ").Append(Q(telopId)).Append('\n');
                 if(authoredId!=null)animations.Append("id = ").Append(Q(authoredId)).Append('\n');
                 users=Math.Max(users,seats);
                 animations.Append("seats = ").Append(seats).Append('\n');
@@ -202,6 +205,7 @@ internal static class HissatsuFantasyExporter
             if(doc.isNew)
                 techniques.Append("name_text = 0x").Append(nameId.ToString("X8")).Append("\ndescription_text = 0x").Append(descId.ToString("X8")).Append('\n');
             var cells=new List<string>();
+            cells.Add("telopInfoId = 0x"+G4TextureParser.Crc32Utf8(telopInfo).ToString("X8"));
             if(!doc.isNew){cells.Add("skillNameId = 0x"+nameId.ToString("X8"));cells.Add("skillDescId = 0x"+descId.ToString("X8"));}
             if(doc.hasGameplaySettings){cells.Add("category = "+(doc.gameplay.category+1));cells.Add("recastTime = "+doc.gameplay.cooldown.ToString("0.0########",System.Globalization.CultureInfo.InvariantCulture));}
             if(doc.hasGameplaySettings&&doc.gameplay.hasElement)cells.Add("element = "+doc.gameplay.element);

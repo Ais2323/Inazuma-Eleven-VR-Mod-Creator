@@ -243,5 +243,13 @@
         "AudioShortShout": "短喊叫",
         "AudioTriggerFrame": "播放影格",
         "AudioTriggerFrames": "所有播放影格："
+    },
+    "HissatsuScene": {
+        "HissatsuTelopHint": "依必殺技名稱產圖，可匯入 PNG 替換。",
+        "HissatsuTelopImport": "匯入標題圖片",
+        "HissatsuTelopRemove": "移除圖片／使用文字",
+        "HissatsuTelopExport": "匯出標題圖片",
+        "HissatsuTelopAutomatic": "依文字自動產生",
+        "HissatsuTelopCustom": "自訂圖片"
     }
 }

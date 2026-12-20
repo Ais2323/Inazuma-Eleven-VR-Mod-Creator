@@ -33,6 +33,7 @@ public sealed partial class HissatsuSceneController
     void InitializeEditing()
     {
         InitializeInfoSettings();
+        InitializeTelop();
         if(clipTemplate!=null)clipTemplate.SetActive(false);
         if(clipAddButton!=null)clipAddButton.onClick.AddListener(OpenClipPicker);
         InitializeClipPicker();
@@ -41,7 +42,7 @@ public sealed partial class HissatsuSceneController
         if(loadButton!=null)loadButton.onClick.AddListener(OnClickLoad);
         if(modeButtonsParent!=null)foreach(Transform child in modeButtonsParent){var button=child.GetComponent<Button>();if(button==null)continue;int index=modes.Count;modes.Add(button);button.onClick.AddListener(()=>SelectMode(index));}
         if(infoLocaleButtonsParent!=null)foreach(Transform child in infoLocaleButtonsParent){var button=child.GetComponent<Button>();if(button==null)continue;string language=child.name;infoLocales.Add(button);button.onClick.AddListener(()=>{infoLocale=language;RefreshInfo();});}
-        if(skillNameInput!=null)skillNameInput.onValueChanged.AddListener(value=>{var item=CurrentInfo;if(item!=null)item.name=value;});
+        if(skillNameInput!=null)skillNameInput.onValueChanged.AddListener(value=>{var item=CurrentInfo;if(item!=null){item.name=value;QueueTelop();}});
         if(skillDescriptionInput!=null)skillDescriptionInput.onValueChanged.AddListener(value=>{var item=CurrentInfo;if(item!=null)item.description=value;});
         if(sellSkillToggle!=null)sellSkillToggle.onValueChanged.AddListener(value=>{if(settings!=null)settings.sellInShop=value;RefreshShopControls();});
         if(freeSkillToggle!=null)freeSkillToggle.onValueChanged.AddListener(value=>{if(settings!=null)settings.freeInShop=value;RefreshShopControls();});
@@ -74,6 +75,7 @@ public sealed partial class HissatsuSceneController
         if(loadButton!=null)loadButton.interactable=catalog!=null;
         RefreshShopControls();
         RefreshInfoSettings();
+        RefreshTelop();
     }
     void RefreshShopControls()
     {

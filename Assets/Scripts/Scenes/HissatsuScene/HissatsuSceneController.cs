@@ -124,6 +124,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     }
     void Update()
     {
+        UpdateTelop();
         if(catalog!=null&&locale!=UniformCatalog.Locale){catalog=new HissatsuCatalog();locale=UniformCatalog.Locale;SelectCategory(category);}
         if(!focused||!isActiveAndEnabled)return;
         UpdateTarget();
@@ -209,5 +210,5 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     void OnApplicationPause(bool value){OnApplicationFocus(!value);}
     void OnEnable(){if(pendingAuthoredSelection!=null)StartCoroutine(CompleteMotionReturn());}
     void OnDisable(){StopAudio();infoTranslation?.Cancel();ticket++;categoryTicket++;playing=false;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
-    void OnDestroy(){audioPlayback?.Dispose();ClearImportedPreviews();if(displayMaterial!=null){if(display!=null)display.material=previousDisplayMaterial;Destroy(displayMaterial);}ticket++;foreach(var entry in cache.Values)entry.Dispose();cache.Clear();stadium?.Dispose();if(previewCamera!=null)previewCamera.targetTexture=null;if(texture!=null){texture.Release();Destroy(texture);}}
+    void OnDestroy(){ClearTelop();audioPlayback?.Dispose();ClearImportedPreviews();if(displayMaterial!=null){if(display!=null)display.material=previousDisplayMaterial;Destroy(displayMaterial);}ticket++;foreach(var entry in cache.Values)entry.Dispose();cache.Clear();stadium?.Dispose();if(previewCamera!=null)previewCamera.targetTexture=null;if(texture!=null){texture.Release();Destroy(texture);}}
 }

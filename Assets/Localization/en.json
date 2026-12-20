@@ -240,6 +240,12 @@
         "ModNamePlaceholder": "Enter mod name"
     },
     "HissatsuScene": {
+        "HissatsuTelopHint": "Uses the technique name. Import a PNG to replace the generated title.",
+        "HissatsuTelopImport": "Import title PNG",
+        "HissatsuTelopRemove": "Remove image / use text",
+        "HissatsuTelopExport": "Export title PNG",
+        "HissatsuTelopAutomatic": "Generated from text",
+        "HissatsuTelopCustom": "Custom image",
         "HissatsuNormalAnimation": "Normal animation",
         "HissatsuShotBlockAnimation": "Block shot",
         "HissatsuFailedCatchAnimation": "Failed catch",

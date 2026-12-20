@@ -81,6 +81,7 @@ public sealed partial class HissatsuSceneController
         Number(skillFoulRateInput,value==null?"":(value.hasFoulRate?value.foulRate:selected.Gameplay.foulRate).ToString());
         Number(skillParticipantsInput,value==null?"":(value.hasParticipants?value.participants:selected.Gameplay.participants).ToString());
         if(autoTranslateButton!=null)autoTranslateButton.interactable=CurrentInfo!=null&&infoTranslation==null;
+        QueueTelop();
     }
     public void OnClickAutoTranslate()=>Loading.RunTask(TranslateInfo,"LoadingTranslate",()=>infoTranslation?.Cancel());
     async Task TranslateInfo()

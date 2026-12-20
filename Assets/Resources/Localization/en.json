@@ -243,5 +243,13 @@
         "AudioShortShout": "Short shout",
         "AudioTriggerFrame": "Playback frame",
         "AudioTriggerFrames": "Playback frames:"
+    },
+    "HissatsuScene": {
+        "HissatsuTelopHint": "Uses the technique name. Import a PNG to replace the generated title.",
+        "HissatsuTelopImport": "Import title PNG",
+        "HissatsuTelopRemove": "Remove image / use text",
+        "HissatsuTelopExport": "Export title PNG",
+        "HissatsuTelopAutomatic": "Generated from text",
+        "HissatsuTelopCustom": "Custom image"
     }
 }

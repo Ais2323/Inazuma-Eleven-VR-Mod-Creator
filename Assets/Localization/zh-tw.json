@@ -240,6 +240,12 @@
         "ModNamePlaceholder": "請輸入模組名稱"
     },
     "HissatsuScene": {
+        "HissatsuTelopAutomatic": "依文字自動產生",
+        "HissatsuTelopCustom": "自訂圖片",
+        "HissatsuTelopExport": "匯出標題圖片",
+        "HissatsuTelopHint": "依必殺技名稱產圖，可匯入 PNG 替換。",
+        "HissatsuTelopImport": "匯入標題圖片",
+        "HissatsuTelopRemove": "移除圖片／使用文字",
         "HissatsuNormalAnimation": "一般動畫",
         "HissatsuShotBlockAnimation": "攔截射門",
         "HissatsuFailedCatchAnimation": "防守失敗",

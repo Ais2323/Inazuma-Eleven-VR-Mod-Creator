@@ -34,6 +34,7 @@ public sealed class HissatsuMakerDocument
             throw new InvalidDataException("Invalid or duplicate skill locales.");
         if(sequences.Any(s=>s==null||string.IsNullOrEmpty(s.eventName))||sequences.Select(s=>s.eventName).Distinct().Count()!=sequences.Count)
             throw new InvalidDataException("Invalid or duplicate event sequences.");
+        foreach(var item in info)HissatsuTelop.ValidateImage(item.telopPng);
         foreach(var s in sequences)s.Validate();
     }
     internal static HissatsuMakerDocument Read(string path)
@@ -65,7 +66,11 @@ public sealed class HissatsuGameplaySettings
     internal HissatsuGameplaySettings Copy()=>JsonUtility.FromJson<HissatsuGameplaySettings>(JsonUtility.ToJson(this));
 }
 [Serializable]
-public sealed class HissatsuLocalizedInfo { public string locale,name,description; }
+public sealed class HissatsuLocalizedInfo {
+    public string locale,name,description;
+    // The localized name supplies generated title text. PNG travels with the save file.
+    public string telopPng;
+}
 [Serializable]
 public sealed class HissatsuMotionClip
 {
