@@ -17,6 +17,7 @@ internal static class HissatsuFantasyExporter
     {
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-","").Substring(0,24).ToLowerInvariant();
     }
+    internal static string TechniqueVoiceCue(HissatsuMakerDocument doc)=>doc==null?null:doc.isNew?"skill_"+Token("new:"+doc.newKey):doc.sourceResource;
     internal static int ParticipantCount(HissatsuEvent ev)
     {
         int count=1;
@@ -55,6 +56,7 @@ internal static class HissatsuFantasyExporter
         var freeTechniques=new List<string>();
         var sounds=new StringBuilder("type = \"VRFW.Sound\"\nschema = 2\n");
         bool hasSounds=false;
+        var audioScripts=new StringBuilder();
         var soundCues=new Dictionary<string,string>(StringComparer.Ordinal);
         var manualPins=new StringBuilder("type = \"VRFW.Framework.NumberPins\"\nschema = 1\nspace = \"item_catalog\"\n\n[numbers]\n");
         var pinRequests=new Dictionary<string,int>(StringComparer.Ordinal);
@@ -122,8 +124,12 @@ internal static class HissatsuFantasyExporter
                 animations.Append("seats = ").Append(seats).Append('\n');
                 var assigned=sequence.clips.Select(c=>c.assignedModel).Append(source.AssignedModel).Where(s=>!string.IsNullOrEmpty(s)).Distinct().OrderBy(s=>s,StringComparer.Ordinal).ToArray();
                 if(assigned.Length>0)animations.Append("assigned = [").Append(string.Join(", ",assigned.Select(Q))).Append("]\n");
-                var baseCue=SoundCue(skeleton.Name)??sequence.clips.Select(c=>SoundCue(c.EventFor(native))).FirstOrDefault(c=>c!=null);
-                if(baseCue!=null){
+                var baseCue=HissatsuAudioExport.Edited(sequence)?null:SoundCue(skeleton.Name)??sequence.clips.Select(c=>SoundCue(c.EventFor(native))).FirstOrDefault(c=>c!=null);
+                if(HissatsuAudioExport.Edited(sequence)){
+                    if(authoredId==null)throw new InvalidDataException("Edited audio requires a private animation event.");
+                    animations.Append("sound = ").Append(Q(HissatsuAudioExport.SourceEvent(authoredId))).Append('\n');
+                    yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,TechniqueVoiceCue(doc),animations);hasSounds=true;
+                }else if(baseCue!=null){
                     string cue="cm_"+Token(modNamespace+":"+local)+"_me";
                     animations.Append("sound_cue = ").Append(Q(cue)).Append('\n');
                     sounds.Append("\n[[sfx]]\nadd = ").Append(Q(cue)).Append("\nfrom = ").Append(Q(baseCue)).Append("\nbank = \"waza_stream\"\nsegments = [\n");
@@ -225,6 +231,7 @@ internal static class HissatsuFantasyExporter
             }
         }
         authored.Finish(animations);
+        if(audioScripts.Length>0)Write(root,"content/anims/hissatsumaker_audio.toml","type = \"VRFW.Animation\"\nschema = 2\nowner = \"match\"\n"+audioScripts);
         Write(root,"content/techniques/hissatsumaker.toml",techniques.ToString());
         Write(root,"content/anims/hissatsumaker.toml",animations.ToString());
         if(hasSounds)Write(root,"content/sounds/hissatsumaker.toml",sounds.ToString());
@@ -233,5 +240,5 @@ internal static class HissatsuFantasyExporter
         nativeTracks.Write(root,modNamespace);
         HissatsuShopUnlocks.Write(root,freeTechniques);
     }
-    static void Write(string root,string relative,string text){string path=Path.Combine(root,relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,text,new UTF8Encoding(false));}
+    static void Write(string root,string relative,string text){string path=Path.Combine(root,relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,text.Replace("\r\n","\n").Replace("\r","\n"),new UTF8Encoding(false));}
 }

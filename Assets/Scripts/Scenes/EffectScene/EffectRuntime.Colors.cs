@@ -14,7 +14,7 @@ internal sealed partial class EffectRuntime {
  }
  internal Color NativeColor(EffectLayer layer,int index){
   var state=ColorTarget(layer,index);var color=state.Original.color;if(state.Original.HasProperty("_ModelOpacity"))color.a*=state.Original.GetFloat("_ModelOpacity");
-  if(state.Original.HasProperty("_EditedColorEnabled")){var colors=state.Renderer.GetComponent<MeshFilter>()?.sharedMesh?.colors;Color vertex=Color.white;float saturation=0;if(colors!=null)foreach(var candidate in colors){float max=Mathf.Max(candidate.r,Mathf.Max(candidate.g,candidate.b));float min=Mathf.Min(candidate.r,Mathf.Min(candidate.g,candidate.b));float s=max-min;if(s>saturation){saturation=s;vertex=candidate;}}color.r*=vertex.r;color.g*=vertex.g;color.b*=vertex.b;}
+  if(state.Original.HasProperty("_EditedColorEnabled")){var mesh=HissatsuActor.EffectMesh(state.Renderer);var colors=mesh!=null?mesh.colors:null;Color vertex=Color.white;float saturation=0;if(colors!=null)foreach(var candidate in colors){float max=Mathf.Max(candidate.r,Mathf.Max(candidate.g,candidate.b));float min=Mathf.Min(candidate.r,Mathf.Min(candidate.g,candidate.b));float s=max-min;if(s>saturation){saturation=s;vertex=candidate;}}color.r*=vertex.r;color.g*=vertex.g;color.b*=vertex.b;}
   return color;
  }
  internal bool CanReplaceColor(EffectLayer layer,int material)=>ColorTarget(layer,material)?.Original.HasProperty("_EditedColorEnabled")==true;

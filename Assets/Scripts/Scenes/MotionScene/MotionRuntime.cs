@@ -18,7 +18,7 @@ internal sealed class MotionRuntime : IDisposable {
  }
  internal IEnumerator Synchronize(Func<bool> cancelled){
   foreach(var pair in Actors)pair.Value.Root.SetActive(Document.objects.Any(o=>o.id==pair.Key));
-  foreach(var o in Document.objects.Where(o=>o.kind!=MotionObjectKind.Camera&&o.kind!=MotionObjectKind.Effect)){
+  foreach(var o in Document.objects.Where(o=>o.kind==MotionObjectKind.Character||o.kind==MotionObjectKind.Ball)){
    if(cancelled())yield break;
    string appearance=o.kind==MotionObjectKind.Character?o.characterId:"ball";
    Actors.TryGetValue(o.id,out var actor);

@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using G4Composition;
+
+// Audio keys are discrete events. MotionTrack is only the shared marker/editing
+// container; its interpolation and pose values are never used for audio.
+[Serializable] public sealed class EffectAudioLayer {
+ public string id,bank="waza_stream",cue;
+ public bool shout,characterShout,enabled=true;
+ public float volume=1,trimStart,trimEnd;
+ // -1 is a shout flag resolved against the performing cast, never a UI actor pick.
+ public int nativeSeat=-1;
+ public MotionTrack events=new();
+ internal void Validate(){
+  if(characterShout&&!shout)throw new InvalidDataException("Character shout must use character voice playback.");
+  if(string.IsNullOrEmpty(id)||events?.keys==null||!Finite(volume)||volume<0||volume>2||!Finite(trimStart)||!Finite(trimEnd)||trimStart<0||trimEnd<0||trimEnd>0&&trimEnd<=trimStart||nativeSeat< -1||nativeSeat>3)throw new InvalidDataException("Invalid audio settings.");
+  if(!shout&&(!Safe(bank)||!Safe(cue))||shout&&!string.IsNullOrEmpty(cue)&&!Safe(cue))throw new InvalidDataException("Missing or invalid audio source.");
+  int previous=-1;foreach(var key in events.keys){if(key==null||key.frame<0||key.frame<=previous)throw new InvalidDataException("Invalid audio trigger frames.");previous=key.frame;}
+ }
+ static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
+ internal static bool Safe(string s)=>!string.IsNullOrEmpty(s)&&s.All(c=>char.IsLetterOrDigit(c)||c=='_');
+}
+
+internal static class EffectAudioCatalog {
+ internal static readonly string[] CharacterShoutCues=NormalVoiceCategories.Keys.SelectMany(NormalVoiceCategories.Cues)
+  .Concat(new[]{"sp020","sp021","sp030","sp040","sp100","sp110","armed","wmm","wmt"}).Distinct().ToArray();
+ internal static bool IsCharacterVoice(string cue)=>EffectAudioLayer.Safe(cue)&&!cue.StartsWith("skill_",StringComparison.OrdinalIgnoreCase)&&
+  !System.Text.RegularExpressions.Regex.IsMatch(cue,@"(?:^|_)(?:(?:[wr]h[sodk]|wa[sodk])\d{5}|[ka]\d{6}_inc)(?:_|$)",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+ internal static string[] CharacterVoices(MotionMakerDocument doc){
+  var cues=new HashSet<string>(CharacterShoutCues,StringComparer.Ordinal);var banks=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+  for(int seat=0;seat<Math.Min(4,doc.objects.Count(o=>o.kind==MotionObjectKind.Character));seat++){
+   var bank=VoiceBank(doc,seat);if(bank==null||!banks.Add(bank))continue;
+   string acb=Path.ChangeExtension(bank,".acb");if(!File.Exists(acb))continue;foreach(var name in new VoiceCueBank(acb).AvailableCueNames()){
+    string prefix=Path.GetFileNameWithoutExtension(bank)+"_";int separator=name.IndexOf('_');string cue=name.StartsWith(prefix,StringComparison.Ordinal)?name.Substring(prefix.Length):separator>=0?name.Substring(separator+1):name;
+    if(IsCharacterVoice(cue))cues.Add(cue);
+   }
+  }
+  foreach(var layer in doc.audio.Where(a=>a.characterShout&&!string.IsNullOrEmpty(a.cue)))if(IsCharacterVoice(layer.cue))cues.Add(layer.cue);
+  return cues.Where(IsCharacterVoice).OrderBy(c=>c,StringComparer.Ordinal).ToArray();
+ }
+ internal sealed class Sound {internal int frame,kind,seat;internal string cue;}
+ internal static List<Sound> Read(string eventName){
+  var result=new List<Sound>();if(string.IsNullOrEmpty(eventName))return result;if(!System.Text.RegularExpressions.Regex.IsMatch(eventName,@"^ev\d+_\d+(?:_\d+)?$"))throw new InvalidDataException("Invalid audio event.");
+  string path=Path.Combine(DumpDataManager.CommonPath,"event_cfg","snd",eventName+"_snd.cfg.bin");if(!File.Exists(path))return result;
+  int frame=0;uint code=0;
+  foreach(var row in CfgTable.Read(File.ReadAllBytes(path),path).Rows){
+   if(row.Name=="EVENT_COMMAND_HEADER"){frame=(int)row.Int(0);code=row.UInt(1);continue;}
+   if(row.Name!="EVENT_COMMAND_ARGS"||code!=0x3946657C||row.Values.Length<3)continue;
+   int kind=(int)row.Int(1);if(kind!=0&&kind!=4)continue;string cue=row.Text(2);if(string.IsNullOrEmpty(cue))continue;
+   int seat=0;foreach(var text in row.Values.OfType<string>()){var m=System.Text.RegularExpressions.Regex.Match(text,@"_s(\d\d)_");if(m.Success){seat=int.Parse(m.Groups[1].Value);break;}}
+   if(seat<=3)result.Add(new Sound{frame=frame,kind=kind,cue=cue,seat=seat});
+  }return result;
+ }
+ internal static void Initialize(MotionMakerDocument doc){
+  doc.audio??=new();if(doc.audioInitialized){foreach(var layer in doc.audio.Where(a=>a!=null&&a.shout&&IsCharacterVoice(a.cue)))layer.characterShout=true;return;}doc.audioInitialized=true;
+  foreach(var sound in Read(doc.sourceEvent)){
+   int at=sound.frame-doc.sourceStart;if(at>=doc.lengthFrames||sound.kind==4&&at<0)continue;
+   Add(doc,new EffectAudioLayer{shout=sound.kind==4,characterShout=sound.kind==4&&IsCharacterVoice(sound.cue),cue=sound.cue,nativeSeat=sound.seat,trimStart=Math.Max(0,-at)/60f,trimEnd=sound.kind==0?Math.Max(0,doc.sourceEnd-sound.frame)/60f:0},Math.Max(0,at),sound.cue);
+  }
+ }
+ internal static MotionObject Add(MotionMakerDocument doc,EffectAudioLayer layer,int frame,string name){
+  var obj=new MotionObject{kind=MotionObjectKind.Audio,name=name,tracks=new()};layer.id=obj.id;layer.events.Put(frame,new MotionKey());doc.objects.Add(obj);doc.audio.Add(layer);return obj;
+ }
+ internal static string BankPath(string bank)=>Path.Combine(DumpDataManager.CommonPath,"sound_asset",bank+".awb");
+ internal static string VoiceCue(EffectAudioLayer layer,MotionMakerDocument doc,string current=null)=>!string.IsNullOrEmpty(layer.cue)?layer.cue:layer.characterShout?"sp050":current??doc.audioTechnique??doc.sourceResource;
+ internal static string VoiceBank(MotionMakerDocument doc,int seat){
+  var people=doc.objects.Where(o=>o.kind==MotionObjectKind.Character).OrderBy(o=>o.role==MotionCharacterRole.Initiator?0:1).ToArray();
+  var actor=people.ElementAtOrDefault(seat);if(actor==null)return null;try{return VoicePreviewAudio.ResolveBank(DumpDataManager.CommonPath,actor.characterId,null);}catch(FileNotFoundException){return null;}
+ }
+}

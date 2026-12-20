@@ -87,6 +87,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     }
     void Select(HissatsuCatalog.Entry entry,bool alternate)
     {
+        StopAudio();
         playing=false;
         int request=++ticket;
         StartCoroutine(QueueSelection(entry,alternate,request));
@@ -115,7 +116,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
             }
             if(request!=ticket)yield break;
             if(active!=null)active.Root.SetActive(false);active=next;lastLoggedCut=null;selected=entry;alternateAnimation=alternate;position=0;playing=false;dragging=false;resumeAfterDrag=false;
-            PrepareEditing(entry);yield return EnsureImportedPreviews(Sequence,request);if(request!=ticket)yield break;EvaluateActive(0);playing=PlaybackDuration>0;UpdateTarget();recent.Remove(cacheKey);recent.Add(cacheKey);
+            PrepareEditing(entry);yield return EnsureImportedPreviews(Sequence,request);if(request!=ticket)yield break;yield return PrepareAudio(()=>request!=ticket||!isActiveAndEnabled);if(request!=ticket)yield break;EvaluateActive(0);playing=PlaybackDuration>0;if(playing)BeginAudioPlayback();UpdateTarget();recent.Remove(cacheKey);recent.Add(cacheKey);
             while(recent.Count>3){string key=recent[0];recent.RemoveAt(0);cache[key].Dispose();cache.Remove(key);}
             foreach(string warning in active.Warnings.Distinct())AppLog.Warning("[Hissatsu] "+entry.Resource+" / "+warning);
             progress.interactable=playButton.interactable=PlaybackDuration>0;UpdateButtons();UpdateControls();
@@ -173,12 +174,13 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
         if(alternateAnimationButton!=null)alternateAnimationButton.interactable=available&&!alternateAnimation;
         if(alternateAnimationText!=null)alternateAnimationText.text=LocalizationManager.GetText(selected?.Category==2?"HissatsuShotBlockAnimation":"HissatsuFailedCatchAnimation",gameObject.scene.name);
     }
-    public void TogglePlay(){if(selectionLoading||active==null||PlaybackDuration<=0)return;if(position>=PlaybackDuration)position=0;playing=!playing;EvaluateActive(position);if(!playing)AppLog.Info((renderedPreview??active).DescribeCharacters(CurrentSourceTime),this);UpdateControls();}
-    public void BeginScrub(){if(selectionLoading)return;resumeAfterDrag=playing;dragging=true;playing=false;UpdateControls();}
-    public void EndScrub(){if(selectionLoading)return;if(active!=null)AppLog.Info((renderedPreview??active).DescribeCharacters(CurrentSourceTime),this);dragging=false;playing=resumeAfterDrag&&active!=null&&position<PlaybackDuration;UpdateControls();}
+    public void TogglePlay(){if(selectionLoading||active==null||PlaybackDuration<=0)return;if(position>=PlaybackDuration)position=0;playing=!playing;if(playing)BeginAudioPlayback();else StopAudio();EvaluateActive(position);if(!playing)AppLog.Info((renderedPreview??active).DescribeCharacters(CurrentSourceTime),this);UpdateControls();}
+    public void BeginScrub(){StopAudio();if(selectionLoading)return;resumeAfterDrag=playing;dragging=true;playing=false;UpdateControls();}
+    public void EndScrub(){if(selectionLoading)return;if(active!=null)AppLog.Info((renderedPreview??active).DescribeCharacters(CurrentSourceTime),this);dragging=false;playing=resumeAfterDrag&&active!=null&&position<PlaybackDuration;if(playing)BeginAudioPlayback();UpdateControls();}
     public void Seek(float value)
     {
-        if(selectionLoading||active==null)return;position=value*PlaybackDuration;
+        StopAudio();
+        if(selectionLoading||active==null)return;position=value*PlaybackDuration;if(playing)BeginAudioPlayback();
         try{EvaluateActive(position);}catch(Exception e){playing=false;AppLog.Exception(e,this);}UpdateControls();
     }
     void UpdateControls()
@@ -203,9 +205,9 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
         if(texture==null||texture.width!=width){if(texture!=null){texture.Release();Destroy(texture);}texture=new RenderTexture(width,height,24){name="Hissatsu preview",filterMode=FilterMode.Bilinear};}
         if(!texture.IsCreated())texture.Create();display.texture=texture;previewCamera.targetTexture=texture;previewCamera.aspect=16f/9;previewCamera.enabled=focused&&active!=null;
     }
-    void OnApplicationFocus(bool value){focused=value;if(previewCamera!=null)previewCamera.enabled=value&&isActiveAndEnabled&&active!=null;}
+    void OnApplicationFocus(bool value){focused=value;if(value&&playing)BeginAudioPlayback();if(previewCamera!=null)previewCamera.enabled=value&&isActiveAndEnabled&&active!=null;}
     void OnApplicationPause(bool value){OnApplicationFocus(!value);}
     void OnEnable(){if(pendingAuthoredSelection!=null)StartCoroutine(CompleteMotionReturn());}
-    void OnDisable(){infoTranslation?.Cancel();ticket++;categoryTicket++;playing=false;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
-    void OnDestroy(){ClearImportedPreviews();if(displayMaterial!=null){if(display!=null)display.material=previousDisplayMaterial;Destroy(displayMaterial);}ticket++;foreach(var entry in cache.Values)entry.Dispose();cache.Clear();stadium?.Dispose();if(previewCamera!=null)previewCamera.targetTexture=null;if(texture!=null){texture.Release();Destroy(texture);}}
+    void OnDisable(){StopAudio();infoTranslation?.Cancel();ticket++;categoryTicket++;playing=false;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
+    void OnDestroy(){audioPlayback?.Dispose();ClearImportedPreviews();if(displayMaterial!=null){if(display!=null)display.material=previousDisplayMaterial;Destroy(displayMaterial);}ticket++;foreach(var entry in cache.Values)entry.Dispose();cache.Clear();stadium?.Dispose();if(previewCamera!=null)previewCamera.targetTexture=null;if(texture!=null){texture.Release();Destroy(texture);}}
 }

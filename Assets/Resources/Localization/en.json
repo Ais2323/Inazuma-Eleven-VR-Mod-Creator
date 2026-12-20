@@ -219,5 +219,29 @@
         "ModExportType": "Export type",
         "ModName": "Mod name",
         "ModNamePlaceholder": "Enter mod name"
+    },
+    "EffectScene": {
+        "AudioAdd": "Add audio",
+        "AudioTitle": "Audio",
+        "AudioSound": "Sound effect",
+        "AudioShout": "Technique shout",
+        "AudioSource": "Audio source",
+        "AudioChoose": "Choose audio",
+        "AudioVolume": "Volume (0-2; 1 = 100%)",
+        "AudioTrimStart": "Source start (seconds)",
+        "AudioTrimEnd": "Source end (seconds; 0 = full source)",
+        "AudioEnabled": "Enabled",
+        "AudioAudition": "Audition",
+        "AudioShoutHint": "At the trigger frame, a performing character with a matching technique voice will shout. Missing voices are skipped.",
+        "AudioCharacterShout": "Character voice",
+        "AudioCharacterShoutHint": "Choose normal voices such as damage, goals, shots, passes and keeper reactions. Uses the performing character's audio; missing voices are skipped.",
+        "AudioSmallShout": "Small shout",
+        "AudioLoudShout": "Loud shout",
+        "AudioVoiceSearch": "Search character voices...",
+        "AudioOtherVoice": "Other voice",
+        "AudioAngryVoice": "Angry voice",
+        "AudioShortShout": "Short shout",
+        "AudioTriggerFrame": "Playback frame",
+        "AudioTriggerFrames": "Playback frames:"
     }
 }

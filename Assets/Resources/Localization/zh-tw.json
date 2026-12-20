@@ -219,5 +219,29 @@
         "ModExportType": "輸出類型",
         "ModName": "模組名稱",
         "ModNamePlaceholder": "請輸入模組名稱"
+    },
+    "EffectScene": {
+        "AudioAdd": "加入音效",
+        "AudioTitle": "音效",
+        "AudioSound": "一般音效",
+        "AudioShout": "必殺技喊聲",
+        "AudioSource": "音效來源",
+        "AudioChoose": "選擇音效",
+        "AudioVolume": "音量（0–2；1 = 100%）",
+        "AudioTrimStart": "來源起點（秒）",
+        "AudioTrimEnd": "來源終點（秒；0 = 完整來源）",
+        "AudioEnabled": "啟用",
+        "AudioAudition": "試聽",
+        "AudioShoutHint": "播放到旗標影格時，有對應語音的演出人物會喊；沒有則跳過。",
+        "AudioCharacterShout": "人物語音",
+        "AudioCharacterShoutHint": "可選受傷、進球、射門、傳球、守門等一般語音；使用演出角色的音檔，沒有就跳過。",
+        "AudioSmallShout": "小喊叫",
+        "AudioLoudShout": "大喊叫",
+        "AudioVoiceSearch": "搜尋人物語音…",
+        "AudioOtherVoice": "其他語音",
+        "AudioAngryVoice": "憤怒",
+        "AudioShortShout": "短喊叫",
+        "AudioTriggerFrame": "播放影格",
+        "AudioTriggerFrames": "所有播放影格："
     }
 }

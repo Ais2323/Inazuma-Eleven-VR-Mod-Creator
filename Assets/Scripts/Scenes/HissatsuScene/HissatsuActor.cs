@@ -44,7 +44,14 @@ internal sealed class HissatsuActor
             return effectVisuals;
         }
     }
-    internal Vector3 EffectPivot(EffectVisual visual){if(visual.PivotBone>=0&&visual.PivotBone<Pose.Length)return Pose[visual.PivotBone].GetColumn(3);return visual.Renderer.GetComponent<MeshFilter>()?.sharedMesh?.bounds.center??Vector3.zero;}
+    // Unity's missing-component sentinel is not handled by the C# ?. operator.
+    // Particle renderers have no MeshFilter; they retain their particle origin.
+    internal static Mesh EffectMesh(Renderer renderer){
+        if(renderer==null||renderer is ParticleSystemRenderer)return null;
+        if(renderer is SkinnedMeshRenderer skinned)return skinned.sharedMesh;
+        return renderer.TryGetComponent<MeshFilter>(out var filter)?filter.sharedMesh:null;
+    }
+    internal Vector3 EffectPivot(EffectVisual visual){if(visual.PivotBone>=0&&visual.PivotBone<Pose.Length)return Pose[visual.PivotBone].GetColumn(3);var mesh=EffectMesh(visual.Renderer);return mesh!=null?mesh.bounds.center:Vector3.zero;}
     int[] EffectBoneIndices(Skin skin){
         var indices=new HashSet<int>();foreach(int index in skin.Palette??new[]{skin.Rigid}){int at=index;while(at>=0&&at<Rig.Names.Length&&indices.Add(at)){int parent=Rig.Parents[at];if(parent==at)break;at=parent;}}return indices.OrderBy(i=>i).ToArray();
     }

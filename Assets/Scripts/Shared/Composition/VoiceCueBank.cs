@@ -48,14 +48,18 @@ namespace G4Composition
             return ReadClips(selected.Contains);
         }
 
+        public List<Clip> ExactCue(string name)
+            => ReadClips(_ => true, name);
+
         public List<Clip> Category(string category) => ReadClips(suffix => NormalVoiceCategories.Matches(category, suffix));
 
-        List<Clip> ReadClips(Func<string, bool> matches)
+        List<Clip> ReadClips(Func<string, bool> matches, string exactName = null)
         {
             var clips = new List<Clip>();
             foreach (var named in Table("CueNameTable").OrderBy(r => (string)r["CueName"], StringComparer.Ordinal))
             {
                 string name = (string)named["CueName"];
+                if (exactName != null && name != exactName) continue;
                 int separator = name.IndexOf('_');
                 string suffix = separator < 0 ? name : name.Substring(separator + 1);
                 if (!matches(suffix)) continue;

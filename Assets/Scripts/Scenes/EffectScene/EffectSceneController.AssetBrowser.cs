@@ -13,6 +13,7 @@ public sealed partial class EffectSceneController {
  void InitializeAssetBrowser(){if(addAssetGroupButton==null)return;addAssetGroupButton.onClick.AddListener(AddSelectedAsset);expandAssetGroupButton.onClick.AddListener(()=>{if(selectedAsset==null)return;expandedAsset=selectedAsset;DisplayAssetGroups();});backAssetGroupsButton.onClick.AddListener(()=>{expandedAsset=expandedAsset?.Parent;DisplayAssetGroups();});InitializeAssetPlayback();ResetAssetSelection();}
  void ResetAssetSelection(){selectedAsset=null;selectedAssetPose=null;expandedAsset=null;if(addAssetGroupButton!=null)addAssetGroupButton.interactable=false;if(expandAssetGroupButton!=null)expandAssetGroupButton.interactable=false;if(backAssetGroupsButton!=null)backAssetGroupsButton.interactable=false;if(assetPreviewText!=null)assetPreviewText.text=T("EffectAssetChoose");}
  void ShowCandidates(){
+  if(audioBrowsing){ShowAudioCandidates();return;}
   CloseAssetPreview();ResetAssetSelection();ClearCandidates();cutDropdown.interactable=cuts.Count>0;selectSkillButton.GetComponentInChildren<Text>().text=source?.Label??T("EffectSelectTechnique");if(source==null||cuts.Count==0||Loading.IsRunning)return;
   assetEntry=source;var item=cuts[Mathf.Clamp(cutDropdown.value,0,cuts.Count-1)];assetEvent=item.ev;assetCut=item.cut;int request=++discoveryTicket;string key=AssetSourceKey(assetEntry,assetEvent);
   RunAssetOperation(()=>Discover());

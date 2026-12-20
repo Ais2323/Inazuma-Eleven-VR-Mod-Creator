@@ -10,7 +10,7 @@ internal static class HissatsuEffectAssets {
    var sourceMetadata=new G4ModelParser.Binary(metadata,"Effect mesh binding");
    ushort sourceBinding=sourceMetadata.U16(sourceMetadata.U16(4)+slot*0x50+0x3c);
    if(layer.part?.StartsWith("particle:",StringComparison.Ordinal)==true)throw new InvalidDataException("Particle emitter export is not supported: "+layer.part);
-   var render=effects.ExportRenderer(layer);Mesh mesh=render.GetComponent<MeshFilter>()?.sharedMesh??throw new InvalidDataException("Effect mesh is missing.");
+   var render=effects.ExportRenderer(layer);Mesh mesh=HissatsuActor.EffectMesh(render);if(mesh==null)throw new InvalidDataException("Effect mesh is missing.");
    if(custom&&mesh.subMeshCount!=1)throw new InvalidDataException("FBX effect export currently requires a single material/mesh part: "+layer.fbxName);
    var scene=new BinaryFbxExporter.Scene{BoneNames=rig.Names,Parents=rig.Parents,Bind=rig.Bind.Select(m=>Matrix4x4.Scale(new Vector3(1,1,-1))*m*Matrix4x4.Scale(new Vector3(1,1,-1))).ToArray()};scene.Materials.Add(new BinaryFbxExporter.Surface{Name="Effect"});
    var positions=custom?mesh.vertices:selected.Positions;var normals=custom?mesh.normals:selected.Normals;var uv=custom?mesh.uv:selected.UV;var triangles=custom?mesh.triangles:selected.Indices;var bones=new int[positions.Length,8];var weights=new float[positions.Length,8];

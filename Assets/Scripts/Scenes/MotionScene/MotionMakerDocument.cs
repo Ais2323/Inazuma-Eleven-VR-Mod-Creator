@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using UnityEngine;
 
-public enum MotionObjectKind { Camera, Character, Ball, Effect }
+public enum MotionObjectKind { Camera, Character, Ball, Effect, Audio }
 public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper }
 [Serializable] public sealed class MotionKey {
  public bool visible=true; public int frame; public Vector3 position,scale=Vector3.one; public Quaternion rotation=Quaternion.identity; public float fov=50;
@@ -35,6 +35,8 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper }
  public int version=1,fps=60,lengthFrames=300;public string name="Motion";
  public List<MotionObject> objects=new();
  public bool effectWorkspace;public List<EffectLayer> effects=new();
+ public bool audioInitialized,audioEdited;public List<EffectAudioLayer> audio=new();
+ public string audioTechnique;
  public string sourceEvent,sourceMotion,assignedModel,assignedPath,sourceResource;public uint sourceSkillId;public int sourceStart,sourceEnd;public bool neutralIncomingBall;
  public float Duration=>lengthFrames/(float)fps;
  public MotionMakerDocument Copy()=>JsonUtility.FromJson<MotionMakerDocument>(JsonUtility.ToJson(this));
@@ -43,6 +45,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper }
  static bool ValidPose(MotionKey k)=>k!=null&&new[]{k.position.x,k.position.y,k.position.z,k.rotation.x,k.rotation.y,k.rotation.z,k.rotation.w,k.scale.x,k.scale.y,k.scale.z,k.fov}.All(Finite)&&Quaternion.Dot(k.rotation,k.rotation)>.000001f;
  public void Validate(){
   if(version!=1||fps!=60||lengthFrames<1||objects==null||objects.Any(o=>o==null)||objects.Count(o=>o.kind==MotionObjectKind.Camera)!=1)throw new InvalidDataException("Invalid MotionMaker document or camera count.");
+  audio??=new();if(audio.Any(a=>a==null)||audio.Select(a=>a.id).Distinct().Count()!=audio.Count||!objects.Where(o=>o!=null&&o.kind==MotionObjectKind.Audio).Select(o=>o.id).OrderBy(s=>s).SequenceEqual(audio.Select(a=>a.id).OrderBy(s=>s)))throw new InvalidDataException("Audio object/layer mismatch.");foreach(var a in audio)a.Validate();
   if(!string.IsNullOrEmpty(sourceEvent)&&(sourceStart<0||sourceEnd<=sourceStart))throw new InvalidDataException("Invalid source motion interval.");
   if(objects.Select(o=>o.id).Any(string.IsNullOrWhiteSpace)||objects.Select(o=>o.id).Distinct().Count()!=objects.Count)throw new InvalidDataException("Duplicate motion object IDs.");
   if(effectWorkspace){if(effects==null||effects.Any(e=>e==null)||effects.Select(e=>e.id).Distinct().Count()!=effects.Count)throw new InvalidDataException("Invalid effect layers.");foreach(var e in effects){e.Validate();if(!string.IsNullOrEmpty(e.parentId)&&!effects.Any(parent=>parent.id==e.parentId&&string.IsNullOrEmpty(parent.part)&&parent.actor==e.actor))throw new InvalidDataException("Missing effect parent.");}if(!objects.Where(o=>o.kind==MotionObjectKind.Effect).Select(o=>o.id).OrderBy(s=>s).SequenceEqual(effects.Select(e=>e.id).OrderBy(s=>s)))throw new InvalidDataException("Effect object/layer mismatch.");EffectAssemblies.Validate(this);foreach(var group in effects.Where(e=>!e.ballAura&&!e.assembly).GroupBy(e=>e.group))if(group.Select(e=>e.sourceEvent+"|"+e.assignedModel+"|"+e.assignedPath+"|"+e.sourceStart+"|"+e.sourceEnd+"|"+e.startFrame).Distinct().Count()!=1||group.Select(e=>e.actor+"|"+e.part).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=group.Count())throw new InvalidDataException("Invalid shared effect group.");}
