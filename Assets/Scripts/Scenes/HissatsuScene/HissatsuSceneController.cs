@@ -124,7 +124,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     }
     void Update()
     {
-        UpdateTelop();
+        UpdateTelop();UpdateTelopPlayback();
         if(catalog!=null&&locale!=UniformCatalog.Locale){catalog=new HissatsuCatalog();locale=UniformCatalog.Locale;SelectCategory(category);}
         if(!focused||!isActiveAndEnabled)return;
         UpdateTarget();

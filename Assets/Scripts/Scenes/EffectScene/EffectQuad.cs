@@ -6,7 +6,7 @@ public sealed partial class EffectSceneController {
  internal void AddQuad(string texturePath=null){
   var obj=new MotionObject{kind=MotionObjectKind.Effect,name=T("EffectQuad"),lockBoneLength=false};obj.tracks.Clear();
   var layer=new EffectLayer{id=obj.id,quad=true,group=Guid.NewGuid().ToString("N"),part="quad",fbxName="Quad",materialOnly=true,partsExpanded=true,startFrame=0,endFrame=editor.Document.lengthFrames};
-  if(!string.IsNullOrWhiteSpace(texturePath)){var bytes=File.ReadAllBytes(texturePath);string ext=Path.GetExtension(texturePath).ToLowerInvariant();TextureDimensions(bytes,ext,out int width,out int height);var texture=UniformTextureCodec.Decode(bytes,ext,width,height,false);UniformTextureCodec.Release(texture);layer.textures.Add(new EffectTextureOverride{slot="Quad_Texture|2x2",extension=ext,width=width,height=height,bytesBase64=Convert.ToBase64String(bytes),linear=false});obj.name=Path.GetFileNameWithoutExtension(texturePath);}
+  if(!string.IsNullOrWhiteSpace(texturePath)){var bytes=File.ReadAllBytes(texturePath);string ext=Path.GetExtension(texturePath).ToLowerInvariant();TextureDimensions(bytes,ext,out int width,out int height);var texture=UniformTextureCodec.Decode(bytes,ext,width,height,false);UniformTextureCodec.Release(texture);layer.textures.Add(new EffectTextureOverride{slot="Quad_Texture|2x2",extension=ext,width=width,height=height,bytesBase64=ImportedImageLibrary.Reuse(editor.Document,bytes),linear=false});obj.name=Path.GetFileNameWithoutExtension(texturePath);}
   addPanel.SetActive(false);editor.SynchronizeEffects(()=>{editor.Document.objects.Add(obj);editor.Document.effects.Add(layer);},()=>SelectAdded(obj.id));
  }
 }

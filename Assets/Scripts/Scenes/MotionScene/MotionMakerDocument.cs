@@ -62,7 +62,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper }
    foreach(var t in o.tracks){if(t.bone!=""&&!o.bones.Any(b=>b.name==t.bone))throw new InvalidDataException("Unknown motion bone: "+t.bone);int previous=-1;foreach(var k in t.keys){if(k==null||k.frame<=previous||!ValidPose(k))throw new InvalidDataException("Invalid motion key.");previous=k.frame;}}
   }
  }
- public static MotionMakerDocument Read(string path){var d=JsonUtility.FromJson<MotionMakerDocument>(File.ReadAllText(path));if(d==null)throw new InvalidDataException("Empty motion file.");d.Validate();return d;}
- public void Write(string path){Validate();File.WriteAllText(path,JsonUtility.ToJson(this,true),new UTF8Encoding(false));}
+ public static MotionMakerDocument Read(string path){var d=ImportedImageLibrary.Deserialize<MotionMakerDocument>(File.ReadAllText(path));if(d==null)throw new InvalidDataException("Empty motion file.");d.Validate();return d;}
+ public void Write(string path){Validate();File.WriteAllText(path,ImportedImageLibrary.Serialize(this),new UTF8Encoding(false));}
 }
 

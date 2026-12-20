@@ -240,6 +240,12 @@
         "ModNamePlaceholder": "請輸入模組名稱"
     },
     "HissatsuScene": {
+        "HissatsuTelopEnd": "消失時間（秒）",
+        "HissatsuTelopOriginalTime": "原始時間",
+        "HissatsuTelopResetTiming": "還原原始時間",
+        "HissatsuTelopStart": "出現時間（秒）",
+        "HissatsuTelopTimingHint": "以整段演出為基準。各動畫分開設定，各語言共用時間。",
+        "HissatsuTelopTimingInvalid": "時間需在演出長度內，且消失時間須晚於出現時間。",
         "HissatsuTelopAutomatic": "依文字自動產生",
         "HissatsuTelopCustom": "自訂圖片",
         "HissatsuTelopExport": "匯出標題圖片",

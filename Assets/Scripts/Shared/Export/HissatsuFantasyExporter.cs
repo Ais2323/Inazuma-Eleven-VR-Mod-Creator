@@ -122,6 +122,7 @@ internal static class HissatsuFantasyExporter
                 bool hasAuthored=sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local+":"+sceneRevision).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
                 animations.Append("\n[[event]]\nname = ").Append(Q(local)).Append("\nfrom = ").Append(Q(skeleton.Name)).Append('\n');
                 animations.Append("telop = ").Append(Q(telopId)).Append('\n');
+                HissatsuTelopTiming.Append(animations,sequence);
                 if(authoredId!=null)animations.Append("id = ").Append(Q(authoredId)).Append('\n');
                 users=Math.Max(users,seats);
                 animations.Append("seats = ").Append(seats).Append('\n');
@@ -235,6 +236,9 @@ internal static class HissatsuFantasyExporter
             }
         }
         authored.Finish(animations);
+        Loading.UpdateText("Deduplicate effect textures");yield return null;
+        var pooledTextures=HissatsuTexturePool.Write(root,modNamespace);
+        if(pooledTextures.Before>0)AppLog.Info("[Hissatsu] Effect textures: "+pooledTextures.Before+" -> "+pooledTextures.After+" containers; "+pooledTextures.BytesBefore+" -> "+pooledTextures.BytesAfter+" bytes.");
         if(audioScripts.Length>0)Write(root,"content/anims/hissatsumaker_audio.toml","type = \"VRFW.Animation\"\nschema = 2\nowner = \"match\"\n"+audioScripts);
         Write(root,"content/techniques/hissatsumaker.toml",techniques.ToString());
         Write(root,"content/anims/hissatsumaker.toml",animations.ToString());

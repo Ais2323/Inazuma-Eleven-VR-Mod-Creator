@@ -12,12 +12,17 @@ internal static class HissatsuEffectAssets {
    if(layer.part?.StartsWith("particle:",StringComparison.Ordinal)==true)throw new InvalidDataException("Particle emitter export is not supported: "+layer.part);
    var render=effects.ExportRenderer(layer);Mesh mesh=HissatsuActor.EffectMesh(render);if(mesh==null)throw new InvalidDataException("Effect mesh is missing.");
    if(custom&&mesh.subMeshCount!=1)throw new InvalidDataException("FBX effect export currently requires a single material/mesh part: "+layer.fbxName);
-   var scene=new BinaryFbxExporter.Scene{BoneNames=rig.Names,Parents=rig.Parents,Bind=rig.Bind.Select(m=>Matrix4x4.Scale(new Vector3(1,1,-1))*m*Matrix4x4.Scale(new Vector3(1,1,-1))).ToArray()};scene.Materials.Add(new BinaryFbxExporter.Surface{Name="Effect"});
+   BinaryFbxExporter.Scene scene=null;
+   // Native parts and Quads retain their native mesh bytes. Only an imported
+   // FBX needs the temporary conversion scene and vertex/weight allocations.
+   if(custom&&!layer.quad){
+   scene=new BinaryFbxExporter.Scene{BoneNames=rig.Names,Parents=rig.Parents,Bind=rig.Bind.Select(m=>Matrix4x4.Scale(new Vector3(1,1,-1))*m*Matrix4x4.Scale(new Vector3(1,1,-1))).ToArray()};scene.Materials.Add(new BinaryFbxExporter.Surface{Name="Effect"});
    var positions=custom?mesh.vertices:selected.Positions;var normals=custom?mesh.normals:selected.Normals;var uv=custom?mesh.uv:selected.UV;var triangles=custom?mesh.triangles:selected.Indices;var bones=new int[positions.Length,8];var weights=new float[positions.Length,8];
    for(int v=0;v<positions.Length;v++){if(custom||selected.BonePalette==null){bones[v,0]=!custom&&rig.ByHash.TryGetValue(selected.NodeHash,out int rigid)?rigid:0;weights[v,0]=1;}else for(int n=0;n<8;n++){weights[v,n]=selected.BoneWeights[v,n]/65535f;if(weights[v,n]>0)bones[v,n]=rig.ByHash[selected.BonePalette[selected.BoneIndices[v,n]]];}}
    scene.Meshes.Add(new BinaryFbxExporter.Geometry{Name="Effect",Positions=positions,Normals=normals,Uv=uv,Triangles=triangles,Bones=bones,Weights=weights,Colors=custom||layer.colors.Any(c=>c.enabled&&c.replaceColor)?Enumerable.Repeat(new Color32(255,255,255,255),positions.Length).ToArray():selected.Colors});
+   }
    if(layer.quad){var result=NativeQuad(metadata,geometry,mesh,slot,rig.Hashes[0]);metadata=result.Metadata;geometry=result.Geometry;}
-   else if(custom){var bytes=BinaryFbxExporter.Encode(scene);var settings=UniformFbxReader.Read(bytes).BindAutomatically(bytes,"effect.fbx",rig);settings.flipV=false;settings.meshSlots=new[]{slot};var sourceColors=custom||layer.colors.Any(c=>c.enabled&&c.replaceColor)?Enumerable.Repeat(new Color32(255,255,255,255),triangles.Length).ToArray():selected.Colors?.Length==positions.Length?triangles.Select(i=>selected.Colors[i]).ToArray():null;var result=UniformFbxWriter.Build(metadata,geometry,settings,rig,vertexColors:sourceColors);metadata=result.Metadata;geometry=result.Geometry;}
+   else if(custom){var bytes=BinaryFbxExporter.Encode(scene);var settings=UniformFbxReader.Read(bytes).BindAutomatically(bytes,"effect.fbx",rig);settings.flipV=false;settings.meshSlots=new[]{slot};var sourceColors=Enumerable.Repeat(new Color32(255,255,255,255),mesh.triangles.Length).ToArray();var result=UniformFbxWriter.Build(metadata,geometry,settings,rig,vertexColors:sourceColors);metadata=result.Metadata;geometry=result.Geometry;}
    else{metadata=(byte[])metadata.Clone();var reader=new G4ModelParser.Binary(metadata,"Native effect scope");int table=reader.U16(4);for(int i=0;i<reader.U16(0x20);i++)if(i!=slot){Array.Clear(metadata,table+i*0x50+8,8);Array.Clear(metadata,table+i*0x50+0x30,4);}}
    if(!custom&&layer.colors.Any(c=>c.enabled&&c.replaceColor))geometry=HissatsuEffectNames.NeutralVertexHue(metadata,geometry,slot);
    // Empty mesh descriptors alone do not remove their vertex/index buffers.

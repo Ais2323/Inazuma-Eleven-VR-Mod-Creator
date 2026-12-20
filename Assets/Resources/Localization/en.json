@@ -248,6 +248,12 @@
         "AudioTriggerFrames": "Playback frames:"
     },
     "HissatsuScene": {
+        "HissatsuTelopEnd": "Disappear at (seconds)",
+        "HissatsuTelopOriginalTime": "Original timing",
+        "HissatsuTelopResetTiming": "Restore original timing",
+        "HissatsuTelopStart": "Appear at (seconds)",
+        "HissatsuTelopTimingHint": "Times use the full animation. Each animation variant keeps its own timing; languages share it.",
+        "HissatsuTelopTimingInvalid": "Use times within the animation duration, with disappearance after appearance.",
         "HissatsuTelopHint": "Uses the technique name. Import a PNG to replace the generated title.",
         "HissatsuTelopImport": "Import title PNG",
         "HissatsuTelopRemove": "Remove image / use text",

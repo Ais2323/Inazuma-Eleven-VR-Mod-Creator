@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -20,21 +21,23 @@ public sealed partial class HissatsuSceneController {
         telopStatus=Instantiate(skillNameInput.textComponent,parent,false);DisableTelopLocalization(telopStatus.gameObject);telopStatus.color=Color.white;telopStatus.horizontalOverflow=HorizontalWrapMode.Wrap;TelopHeight(telopStatus.gameObject,48);
         Button Add(string key,Action action){var button=Instantiate(autoTranslateButton,parent,false);DisableTelopLocalization(button.gameObject);button.name=key;button.onClick=new Button.ButtonClickedEvent();PrepareTelopLabel(button.GetComponentInChildren<Text>(),key);TelopHeight(button.gameObject,28);button.onClick.AddListener(()=>action());return button;}
         telopImport=Add("HissatsuTelopImport",ImportTelop);telopRemove=Add("HissatsuTelopRemove",()=>{if(CurrentInfo==null)return;CurrentInfo.telopPng=null;QueueTelop();});telopExport=Add("HissatsuTelopExport",ExportTelop);
+        var timingControls=InitializeTelopTiming(parent);
         // Put the title controls directly after the existing description.
         int insert=skillDescriptionInput.transform.GetSiblingIndex()+1;
         foreach(var control in new Component[]{hint,preview.transform,telopStatus,telopImport,telopRemove,telopExport})control.transform.SetSiblingIndex(insert++);
+        foreach(var control in timingControls)control.transform.SetSiblingIndex(insert++);
     }
     static void DisableTelopLocalization(GameObject obj){foreach(var loc in obj.GetComponentsInChildren<LocalizationObject>(true)){loc.enabled=false;HissatsuTelop.Release(loc);}}
     void PrepareTelopLabel(Text label,string key){DisableTelopLocalization(label.gameObject);bool button=label.GetComponentInParent<Button>()!=null;label.color=button?Color.black:Color.white;label.alignment=button?TextAnchor.MiddleCenter:TextAnchor.UpperLeft;label.text=TelopLabel(key);telopLabels.Add((label,key));}
     static void TelopHeight(GameObject obj,float height){var layout=obj.GetComponent<LayoutElement>()??obj.AddComponent<LayoutElement>();layout.minHeight=layout.preferredHeight=height;layout.flexibleHeight=0;}
     void QueueTelop(){telopDirty=true;telopRefreshAt=Time.realtimeSinceStartup+.25f;}
     void RefreshTelop(){
-        if(telopImage==null)return;var info=CurrentInfo;
+        if(telopImage==null)return;RefreshTelopTiming();var info=CurrentInfo;
         foreach(var item in telopLabels)item.label.text=TelopLabel(item.key);
         telopImport.interactable=telopExport.interactable=info!=null;telopRemove.interactable=!string.IsNullOrEmpty(info?.telopPng);QueueTelop();
     }
     void UpdateTelop(){
-        if(!telopDirty||Time.realtimeSinceStartup<telopRefreshAt||infoPanel==null||!infoPanel.activeInHierarchy)return;
+        if(!telopDirty||Time.realtimeSinceStartup<telopRefreshAt||infoPanel==null||!infoPanel.activeInHierarchy&&Sequence?.hasTelopTiming!=true)return;
         telopDirty=false;var info=CurrentInfo;if(info==null){ClearTelop();telopStatus.text="";return;}
         int element=TelopElement;string signature=settings.sourceResource+"|"+info.locale+"|"+info.name+"|"+element+"|"+info.telopPng;
         if(signature==telopSignature)return;
@@ -43,10 +46,10 @@ public sealed partial class HissatsuSceneController {
             telopStatus.text=TelopLabel(string.IsNullOrEmpty(info.telopPng)?"HissatsuTelopAutomatic":"HissatsuTelopCustom")+" · "+size.x+" × "+size.y;telopRemove.interactable=!string.IsNullOrEmpty(info.telopPng);
         }catch(Exception e){ClearTelop();telopStatus.text=e.Message;AppLog.Warning("[Hissatsu telop] "+e.Message,this);}
     }
-    void ClearTelop(){if(telopImage!=null){telopImage.texture=null;telopImage.enabled=false;}HissatsuTelop.Release(telopTexture);telopTexture=null;telopSignature=null;}
+    void ClearTelop(){if(telopPlayback!=null){telopPlayback.texture=null;telopPlayback.gameObject.SetActive(false);}if(telopImage!=null){telopImage.texture=null;telopImage.enabled=false;}HissatsuTelop.Release(telopTexture);telopTexture=null;telopSignature=null;}
     void ImportTelop(){
         if(CurrentInfo==null||Loading.IsRunning)return;var paths=StandaloneFileBrowser.OpenFilePanel(TelopLabel("HissatsuTelopImport"),"","png",false);if(paths==null||paths.Length==0||string.IsNullOrEmpty(paths[0]))return;
-        try{var bytes=File.ReadAllBytes(paths[0]);HissatsuTelop.ValidatePng(bytes);var temporary=new Texture2D(2,2);try{if(!temporary.LoadImage(bytes))throw new InvalidDataException("Cannot decode PNG.");}finally{HissatsuTelop.Release(temporary);}CurrentInfo.telopPng=Convert.ToBase64String(bytes);QueueTelop();}
+        try{var bytes=File.ReadAllBytes(paths[0]);HissatsuTelop.ValidatePng(bytes);var temporary=new Texture2D(2,2);try{if(!temporary.LoadImage(bytes))throw new InvalidDataException("Cannot decode PNG.");}finally{HissatsuTelop.Release(temporary);}CurrentInfo.telopPng=ImportedImageLibrary.Reuse(settings.info.Select(i=>i.telopPng),bytes);QueueTelop();}
         catch(Exception e){AppLog.Error("[Hissatsu telop] "+e.Message,this);}
     }
     void ExportTelop(){

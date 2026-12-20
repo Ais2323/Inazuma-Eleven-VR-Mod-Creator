@@ -248,6 +248,12 @@
         "AudioTriggerFrames": "所有播放影格："
     },
     "HissatsuScene": {
+        "HissatsuTelopEnd": "消失時間（秒）",
+        "HissatsuTelopOriginalTime": "原始時間",
+        "HissatsuTelopResetTiming": "還原原始時間",
+        "HissatsuTelopStart": "出現時間（秒）",
+        "HissatsuTelopTimingHint": "以整段演出為基準。各動畫分開設定，各語言共用時間。",
+        "HissatsuTelopTimingInvalid": "時間需在演出長度內，且消失時間須晚於出現時間。",
         "HissatsuTelopHint": "依必殺技名稱產圖，可匯入 PNG 替換。",
         "HissatsuTelopImport": "匯入標題圖片",
         "HissatsuTelopRemove": "移除圖片／使用文字",

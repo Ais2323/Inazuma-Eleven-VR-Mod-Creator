@@ -39,11 +39,11 @@ public sealed class HissatsuMakerDocument
     }
     internal static HissatsuMakerDocument Read(string path)
     {
-        var doc=JsonUtility.FromJson<HissatsuMakerDocument>(File.ReadAllText(path));
+        var doc=ImportedImageLibrary.Deserialize<HissatsuMakerDocument>(File.ReadAllText(path));
         if(doc==null)throw new InvalidDataException("Empty HissatsuMaker document.");doc.Validate();doc.Upgrade();return doc;
     }
     internal void Upgrade(){version=3;foreach(var sequence in sequences)foreach(var clip in sequence.clips)if(string.IsNullOrEmpty(clip.instanceId))clip.instanceId=Guid.NewGuid().ToString("N");}
-    internal void Write(string path){Validate();Upgrade();File.WriteAllText(path,JsonUtility.ToJson(this,true),new UTF8Encoding(false));}
+    internal void Write(string path){Validate();Upgrade();File.WriteAllText(path,ImportedImageLibrary.Serialize(this),new UTF8Encoding(false));}
 }
 [Serializable]
 public sealed class HissatsuGameplaySettings
@@ -93,6 +93,8 @@ public sealed class HissatsuMotionClip
 public sealed class HissatsuClipSequence
 {
     public string eventName;
+    public bool hasTelopTiming;
+    public int telopStartFrame,telopEndFrame;
     public List<HissatsuMotionClip> clips=new();
     internal float Duration=>clips.Sum(c=>c.Duration);
     internal static HissatsuClipSequence From(HissatsuEvent ev)=>new() {
@@ -106,6 +108,7 @@ public sealed class HissatsuClipSequence
         foreach(var c in clips.Where(c=>c.hasEffects)){if(c.effects==null)throw new InvalidDataException("Missing effect workspace.");c.effects.Validate();}
         var ids=clips.Where(c=>!string.IsNullOrEmpty(c.instanceId)).Select(c=>c.instanceId).ToArray();
         if(ids.Distinct().Count()!=ids.Length)throw new InvalidDataException("Duplicate motion instance: "+eventName);
+        HissatsuTelopTiming.Validate(this);
     }
     internal void ValidateSource(HissatsuEvent ev)
     {

@@ -17,7 +17,7 @@ internal sealed class HissatsuAuthoredExport {
   if(doc.objects.Count(o=>o.kind==MotionObjectKind.Character)>4)throw new InvalidDataException("Authored export supports up to four character seats.");
   if(doc.lengthFrames>65535)throw new InvalidDataException("Authored clip exceeds the native 65535-frame limit.");
   if(doc.objects.Any(o=>o.kind==MotionObjectKind.Character&&(o.role==MotionCharacterRole.Opponent||o.role==MotionCharacterRole.OpponentKeeper)))throw new InvalidDataException("Authored opponent/keeper actor bindings are not supported by this export yet.");
-  string key=G4Runtime.G4TextureParser.Crc32Utf8(ns).ToString("x8")+"_"+token+"_"+outputCut;string glb="assets/anims/"+key+".glb";string path=Path.Combine(root,glb);Directory.CreateDirectory(Path.GetDirectoryName(path));var glbBytes=HissatsuMotionGlb.Encode(doc);File.WriteAllBytes(path,glbBytes);
+  string key=G4Runtime.G4TextureParser.Crc32Utf8(ns).ToString("x8")+"_"+token+"_"+outputCut;string glb="assets/anims/"+key+".glb";string path=Path.Combine(root,glb);Directory.CreateDirectory(Path.GetDirectoryName(path));var glbBytes=HissatsuGlbBuffers.Compact(HissatsuMotionGlb.Encode(doc));File.WriteAllBytes(path,glbBytes);
   actorBanks.Add((local,outputCut),HissatsuAuthoredActorBanks.Write(glbBytes,doc.lengthFrames,outputCut,root,key,doc));
   // Menu previews clone the framework-built event before runtime file serving.
   // Apply the same authored-character visibility policy at build time, so both
