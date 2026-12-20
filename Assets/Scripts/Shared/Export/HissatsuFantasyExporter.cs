@@ -164,12 +164,11 @@ internal static class HissatsuFantasyExporter
                     if(ev.Cuts.Count(c=>c.Name==clip.motion)!=1)throw new InvalidDataException("Ambiguous native Motion name: "+from+" / "+clip.motion);
                     var sourceCut=ev.Cuts.Single(c=>c.Name==clip.motion);
                     var nativeHide=new List<string>();
-                    if(hasAuthored)nativeHide.AddRange(ev.Commands.Where(c=>c.Code==HissatsuEvent.Actor||c.Code==HissatsuEvent.Model).Select(c=>c.Text(0)).Where(a=>!string.IsNullOrEmpty(a)&&!EffectCatalog.IsMotionActor(a)&&!a.StartsWith("point",StringComparison.OrdinalIgnoreCase)&&a!="EventMap").Distinct());
                     // Native cuts already contain their model/face/visibility setup.
                     // An identity seats map needlessly retargets their animation banks,
                     // including discrete G4VS channels. Keep those native cuts intact.
                     animations.Append("  { cut = ").Append(Q(clip.motion));
-                    if(hasAuthored)animations.Append(", effects = false");
+                    // Native clips retain their original effects, including incoming-ball aura.
                     if(from!=skeleton.Name){
                         int sourceSeats=CutSeatCount(ev,sourceCut);
                         var slot=skeleton.Cuts.Where(c=>CutSeatCount(skeleton,c)>=sourceSeats)

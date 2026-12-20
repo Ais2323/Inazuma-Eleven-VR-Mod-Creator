@@ -13,7 +13,7 @@ internal sealed class HissatsuAuthoredExport {
  internal IEnumerator CutSteps(string token,string local,string nativeEvent,string outputCut,HissatsuMotionClip clip,string slot,Action<string> ready,Action<float> progress=null){
   Loading.UpdateText("Load export clip "+outputCut);yield return null;
   var doc=(clip.hasEffects?clip.effects.motion:clip.authoredMotion).Copy();
-  doc.Validate();
+  MotionBallSource.Restore(doc);doc.Validate();
   if(doc.objects.Count(o=>o.kind==MotionObjectKind.Character)>4)throw new InvalidDataException("Authored export supports up to four character seats.");
   if(doc.lengthFrames>65535)throw new InvalidDataException("Authored clip exceeds the native 65535-frame limit.");
   if(doc.objects.Any(o=>o.kind==MotionObjectKind.Character&&(o.role==MotionCharacterRole.Opponent||o.role==MotionCharacterRole.OpponentKeeper)))throw new InvalidDataException("Authored opponent/keeper actor bindings are not supported by this export yet.");

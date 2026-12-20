@@ -41,6 +41,7 @@ internal sealed class HissatsuNativeTracks
                 // otherwise an inherited Ex offset moves the whole authored
                 // scene (including its camera) a second time.
                 var doc=clip.hasEffects?clip.effects.motion:clip.authoredMotion;
+                if(doc.objects.Any(o=>MotionBallSource.Needed(doc,o))){doc=doc.Copy();MotionBallSource.Restore(doc);}
                 if(authored!=null)foreach(var actorBank in authored.ActorBanks(local,output))packs.Add("{actor="+Q(actorBank.Key)+",cut="+Q(output)+",banks={G4MT={file="+Q(actorBank.Value)+",fast=true},G4MA={file="+Q(actorBank.Value)+",fast=true}}}");
                 effects.Add(HissatsuSourceEffects.Visibility(doc,start,native));
                 var fragment=clip.hasEffects?null:HissatsuSourceEffects.Build(doc,start);

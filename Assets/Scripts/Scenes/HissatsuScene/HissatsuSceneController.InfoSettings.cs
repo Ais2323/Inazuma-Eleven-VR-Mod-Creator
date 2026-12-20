@@ -19,8 +19,10 @@ public sealed partial class HissatsuSceneController
     readonly List<Button> skillTypes=new();
     readonly List<Button> skillElements=new();
     readonly List<Button> skillGrowths=new();
-    static readonly int[] GrowthValues={7,4,1};
-    internal static int GrowthFamily(int type)=>type==7?0:type>=4&&type<=6?1:type>=1&&type<=3?2:-1;
+    // Native reference moves: Meteor Blade (V)=6, Mugen the Hand (G)=7,
+    // God Hand (Shin)=2. The other native subtypes retain their family.
+    static readonly int[] GrowthValues={6,7,2};
+    internal static int GrowthFamily(int type)=>type>=4&&type<=6?0:type==7?1:type>=1&&type<=3?2:-1;
     // Character UI's first icon is blank. Retail techniques use 5 for void;
     // 0 belongs to swap/placeholder rows and must not be written for that icon.
     static readonly int[] SkillElementValues={5,1,2,3,4};

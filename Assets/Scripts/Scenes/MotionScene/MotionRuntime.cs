@@ -32,7 +32,7 @@ internal sealed class MotionRuntime : IDisposable {
     var rest=actor.RestLocalPose();for(int i=0;i<rest.Length;i++)o.bones.Add(new MotionBone{name=actor.Rig.Names[i],parent=actor.Rig.Parents[i]>=rest.Length||actor.Rig.Parents[i]==i?-1:actor.Rig.Parents[i],rest=rest[i]});
    }
    if(o.kind==MotionObjectKind.Character&&o.bones.Any(b=>!actor.Rig.Names.Contains(b.name)))throw new InvalidOperationException("Incompatible motion skeleton: "+o.name);
-   actor.Root.SetActive(true);Loading.UpdateText(o.name);yield return null;
+   MotionBallSource.Capture(Document,o,actor);actor.Root.SetActive(true);Loading.UpdateText(o.name);yield return null;
   }
   if(Document.effectWorkspace){EffectLayers??=new EffectRuntime(Root.transform,camera);yield return EffectLayers.Synchronize(Document,cancelled,Actors);}
  }
@@ -44,7 +44,7 @@ internal sealed class MotionRuntime : IDisposable {
    if(!Actors.TryGetValue(o.id,out var actor))continue;
    actor.Root.SetActive(key.visible);
    actor.Root.transform.SetLocalPositionAndRotation(key.position,key.rotation);actor.Root.transform.localScale=key.scale;
-   if(o.kind==MotionObjectKind.Character)actor.ApplyMotionPose(o,frame,key.visible);else actor.Evaluate(null,0);
+   if(o.kind==MotionObjectKind.Character||o.bones.Count>0)actor.ApplyMotionPose(o,frame,key.visible);else actor.Evaluate(null,0);
    if(o.kind==MotionObjectKind.Character){actor.SetExpression(0,MotionExpressions.Value(o.faceExpressions,frame));actor.SetExpression(1,MotionExpressions.Value(o.mouthExpressions,frame));}
    if(key.visible)actor.ApplyBillboards(camera);
   }
@@ -70,7 +70,7 @@ internal sealed class MotionRuntime : IDisposable {
     bool character=pair.Key.StartsWith("c00",StringComparison.OrdinalIgnoreCase),ball=pair.Key.StartsWith("b000001",StringComparison.OrdinalIgnoreCase);
     if(!character&&!ball)continue;
     var o=new MotionObject{name=character?"Character "+(++person):"Ball",kind=character?MotionObjectKind.Character:MotionObjectKind.Ball,sourceActor=pair.Key,role=person==1?MotionCharacterRole.Initiator:MotionCharacterRole.Partner};
-    if(character){var rest=pair.Value.RestLocalPose();for(int i=0;i<rest.Length;i++){string bone=pair.Value.Rig.Names[i];o.bones.Add(new MotionBone{name=bone,parent=pair.Value.Rig.Parents[i]>=rest.Length||pair.Value.Rig.Parents[i]==i?-1:pair.Value.Rig.Parents[i],rest=rest[i]});o.tracks.Add(new MotionTrack{bone=bone});}}
+    {var rest=pair.Value.RestLocalPose();for(int i=0;i<rest.Length;i++){string bone=pair.Value.Rig.Names[i];o.bones.Add(new MotionBone{name=bone,parent=pair.Value.Rig.Parents[i]>=rest.Length||pair.Value.Rig.Parents[i]==i?-1:pair.Value.Rig.Parents[i],rest=rest[i]});o.tracks.Add(new MotionTrack{bone=bone});}}
     d.objects.Add(o);mapped.Add((pair.Value,o));
    }
    for(int f=0;f<=d.lengthFrames;f++){
@@ -81,7 +81,8 @@ internal sealed class MotionRuntime : IDisposable {
      var t=a.actor.Root.transform;a.obj.Track().Put(f,new MotionKey{visible=a.actor.Root.activeSelf,position=t.localPosition,rotation=t.localRotation,scale=t.localScale});
      if(a.obj.kind==MotionObjectKind.Character){
       void Capture(MotionTrack track,int value){if(track.keys.Count==0||track.keys.Last().expression!=value)track.Put(f,new MotionKey{expression=value});}Capture(a.obj.faceExpressions,a.actor.FaceExpression);Capture(a.obj.mouthExpressions,a.actor.MouthExpression);
-      var pose=a.actor.CaptureLocalPose();for(int b=0;b<pose.Length;b++)a.obj.Track(a.actor.Rig.Names[b]).Put(f,pose[b]);}
+      }
+     var pose=a.actor.CaptureLocalPose();for(int b=0;b<pose.Length;b++)a.obj.Track(a.actor.Rig.Names[b]).Put(f,pose[b]);
     }
     Loading.UpdateProgress(f*100/Math.Max(1,d.lengthFrames));if(f%4==0)yield return null;
    }
