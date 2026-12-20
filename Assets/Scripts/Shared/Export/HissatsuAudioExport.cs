@@ -36,7 +36,7 @@ internal static class HissatsuAudioExport {
    var doc=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
    if(doc?.audioInitialized!=true){doc=MotionMakerDocument.New();doc.sourceEvent=clip.EventFor(baseEvent);doc.sourceResource=clip.sourceResource;doc.sourceStart=clip.startFrame;doc.sourceEnd=clip.startFrame+(int)Math.Round(clip.Duration*60);doc.lengthFrames=doc.sourceEnd-doc.sourceStart;EffectAudioCatalog.Initialize(doc);}
    foreach(var layer in doc.audio.Where(a=>a.enabled))foreach(var key in layer.events.keys.Where(k=>k.frame>=0&&k.frame<clip.Duration*60)){
-    if(layer.shout){string cue=EffectAudioCatalog.VoiceCue(layer,doc,techniqueCue);if(!string.IsNullOrEmpty(cue)){if(layer.nativeSeat>=0)voices.Add(((int)Math.Round(start*60)+key.frame,layer.nativeSeat,cue));else for(int seat=0;seat<Math.Min(4,doc.objects.Count(o=>o.kind==MotionObjectKind.Character));seat++)voices.Add(((int)Math.Round(start*60)+key.frame,seat,cue));}}
+    if(layer.shout){string cue=EffectAudioCatalog.VoiceCue(layer,doc,techniqueCue);if(!string.IsNullOrEmpty(cue)){foreach(int seat in EffectAudioCatalog.Speakers(layer,doc))voices.Add(((int)Math.Round(start*60)+key.frame,seat,cue));}}
     else jobs.Add(new Job{layer=layer,bank=EffectAudioCatalog.BankPath(layer.bank),cue=layer.cue,time=start+key.frame/60f,limit=clip.Duration-key.frame/60f});
    }start+=clip.Duration;
   }

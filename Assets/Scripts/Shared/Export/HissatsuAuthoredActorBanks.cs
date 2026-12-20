@@ -3,7 +3,7 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
 // Serve the complete authored local pose, including held identity scales. The
 // framework's GLB importer can omit those and leave a slot's old pose channels.
 internal static class HissatsuAuthoredActorBanks {
- internal static Dictionary<string,string> Write(byte[] glb,int frames,string cut,string root,string key){
+ internal static Dictionary<string,string> Write(byte[] glb,int frames,string cut,string root,string key,MotionMakerDocument doc){
   int jsonSize=BitConverter.ToInt32(glb,12),binary=28+jsonSize;
   var json=JObject.Parse(Encoding.UTF8.GetString(glb,20,jsonSize));var nodes=(JArray)json["nodes"];
   var action=json["animations"].First(a=>(string)a["name"]=="motion");
@@ -29,7 +29,7 @@ internal static class HissatsuAuthoredActorBanks {
     track.Curves.Add(Curve(9,f=>new Vector4(rotation[f*4],rotation[f*4+1],rotation[f*4+2],rotation[f*4+3])));tracks.Add(track);
    }
    string relative="event/cm_authored_banks/"+key+"/"+actor+"_"+cut+".g4pk";var bank=HissatsuAnimationWriter.Bank("G4MT",cut,frames,tracks);
-   string path=Path.Combine(root,"data/common",relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllBytes(path,HissatsuAnimationWriter.Package(new Dictionary<string,byte[]>{{"G4MT",bank}},actor));result.Add(actor,"data/common/"+relative);
+   string path=Path.Combine(root,"data/common",relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllBytes(path,HissatsuAnimationWriter.Package(new Dictionary<string,byte[]>{{"G4MT",bank},{"G4MA",MotionExpressions.Bank(MotionCast.Characters(doc)[int.Parse(System.Text.RegularExpressions.Regex.Match(actor,@"_s(\d{2})_").Groups[1].Value)],frames,cut)}},actor));result.Add(actor,"data/common/"+relative);
   }
   return result;
  }

@@ -221,6 +221,9 @@
         "ModNamePlaceholder": "請輸入模組名稱"
     },
     "EffectScene": {
+        "AudioAllSpeakers": "所有球員",
+        "AudioMissingSpeaker": "球員已不存在，請重新選擇",
+        "AudioSpeaker": "喊聲球員",
         "AudioAdd": "加入音效",
         "AudioTitle": "音效",
         "AudioSound": "一般音效",
@@ -251,5 +254,12 @@
         "HissatsuTelopExport": "匯出標題圖片",
         "HissatsuTelopAutomatic": "依文字自動產生",
         "HissatsuTelopCustom": "自訂圖片"
+    },
+    "MotionScene": {
+        "MotionMouthExpression": "嘴巴表情",
+        "MotionMouthTimeline": "時間軸：嘴巴",
+        "MotionFaceExpression": "臉部表情",
+        "MotionFaceTimeline": "時間軸：臉部",
+        "MotionTransformTimeline": "時間軸：移動"
     }
 }

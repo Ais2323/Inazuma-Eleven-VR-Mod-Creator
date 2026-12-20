@@ -45,6 +45,7 @@ internal sealed class MotionRuntime : IDisposable {
    actor.Root.SetActive(key.visible);
    actor.Root.transform.SetLocalPositionAndRotation(key.position,key.rotation);actor.Root.transform.localScale=key.scale;
    if(o.kind==MotionObjectKind.Character)actor.ApplyMotionPose(o,frame,key.visible);else actor.Evaluate(null,0);
+   if(o.kind==MotionObjectKind.Character){actor.SetExpression(0,MotionExpressions.Value(o.faceExpressions,frame));actor.SetExpression(1,MotionExpressions.Value(o.mouthExpressions,frame));}
    if(key.visible)actor.ApplyBillboards(camera);
   }
   EffectLayers?.Evaluate(frame,Document,Actors);
@@ -78,7 +79,9 @@ internal sealed class MotionRuntime : IDisposable {
     cam.Track().Put(f,new MotionKey{position=camera.transform.position,rotation=camera.transform.rotation,fov=camera.fieldOfView});
     foreach(var a in mapped){
      var t=a.actor.Root.transform;a.obj.Track().Put(f,new MotionKey{visible=a.actor.Root.activeSelf,position=t.localPosition,rotation=t.localRotation,scale=t.localScale});
-     if(a.obj.kind==MotionObjectKind.Character){var pose=a.actor.CaptureLocalPose();for(int b=0;b<pose.Length;b++)a.obj.Track(a.actor.Rig.Names[b]).Put(f,pose[b]);}
+     if(a.obj.kind==MotionObjectKind.Character){
+      void Capture(MotionTrack track,int value){if(track.keys.Count==0||track.keys.Last().expression!=value)track.Put(f,new MotionKey{expression=value});}Capture(a.obj.faceExpressions,a.actor.FaceExpression);Capture(a.obj.mouthExpressions,a.actor.MouthExpression);
+      var pose=a.actor.CaptureLocalPose();for(int b=0;b<pose.Length;b++)a.obj.Track(a.actor.Rig.Names[b]).Put(f,pose[b]);}
     }
     Loading.UpdateProgress(f*100/Math.Max(1,d.lengthFrames));if(f%4==0)yield return null;
    }

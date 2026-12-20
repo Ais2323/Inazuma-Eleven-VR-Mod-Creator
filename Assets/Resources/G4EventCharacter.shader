@@ -18,6 +18,7 @@ Shader "CharMaker/G4EventCharacter"
         _SrcBlend ("Source blend", Float) = 1
         _DstBlend ("Destination blend", Float) = 0
         _ZWrite ("Depth write", Float) = 1
+        _ExpressionOffset ("Expression atlas offset", Vector) = (0,0,0,0)
         _EventUvRow0 ("Event U", Vector) = (1,0,0,0)
         _EventUvRow1 ("Event V", Vector) = (0,1,0,0)
         _UniformLabelColors ("Use uniform lettering colors", Float) = 0
@@ -52,7 +53,7 @@ Shader "CharMaker/G4EventCharacter"
             sampler2D _MainTex, _OcTex, _SpmTex, _MskTex,_GlassReflection;
             float4 _MainTex_ST, _Color, _SkinColor, _HairColor, _DetailUvST;
             float4 _LabelPrimaryColor, _LabelSecondaryColor, _LightTint, _EventUvRow0, _EventUvRow1;
-            float4 _StatusColor,_StatusRim;float _StatusPower;
+            float4 _StatusColor,_StatusRim,_ExpressionOffset;float _StatusPower;
             float _UniformLabelColors,_Glass,_ModelOpacity,_Gain;
             float _Cutoff, _OcDarkness, _OcUseGreen, _SpmStrength, _HasMsk, _WholeSkin, _RecolorWhite;
             struct Input { float4 vertex : POSITION; float2 uv : TEXCOORD0; float3 normal:NORMAL; };
@@ -63,7 +64,7 @@ Shader "CharMaker/G4EventCharacter"
                 o.position = UnityObjectToClipPos(v.vertex);
                 o.normal=UnityObjectToWorldNormal(v.normal);o.view=UnityWorldSpaceViewDir(mul(unity_ObjectToWorld,v.vertex).xyz);
                 float3 uv = float3(v.uv,1);
-                o.uv = float2(dot(_EventUvRow0.xyz,uv),dot(_EventUvRow1.xyz,uv));
+                o.uv = float2(dot(_EventUvRow0.xyz,uv),dot(_EventUvRow1.xyz,uv)) + _ExpressionOffset.xy;
                 return o;
             }
             float4 frag(Output i) : SV_Target

@@ -221,6 +221,9 @@
         "ModNamePlaceholder": "Enter mod name"
     },
     "EffectScene": {
+        "AudioAllSpeakers": "All players",
+        "AudioMissingSpeaker": "Missing player (choose again)",
+        "AudioSpeaker": "Voice player",
         "AudioAdd": "Add audio",
         "AudioTitle": "Audio",
         "AudioSound": "Sound effect",
@@ -251,5 +254,12 @@
         "HissatsuTelopExport": "Export title PNG",
         "HissatsuTelopAutomatic": "Generated from text",
         "HissatsuTelopCustom": "Custom image"
+    },
+    "MotionScene": {
+        "MotionMouthExpression": "Mouth expression",
+        "MotionMouthTimeline": "Timeline: mouth",
+        "MotionFaceExpression": "Face expression",
+        "MotionFaceTimeline": "Timeline: face",
+        "MotionTransformTimeline": "Timeline: movement"
     }
 }

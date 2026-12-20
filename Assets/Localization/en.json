@@ -297,6 +297,11 @@
         "EffectEdit": "Edit effects"
     },
     "MotionScene": {
+        "MotionMouthExpression": "Mouth expression",
+        "MotionMouthTimeline": "Timeline: mouth",
+        "MotionFaceExpression": "Face expression",
+        "MotionFaceTimeline": "Timeline: face",
+        "MotionTransformTimeline": "Timeline: movement",
         "MotionTitle": "Motion Editor",
         "MotionNew": "New",
         "MotionSave": "Save motion",
@@ -349,6 +354,9 @@
         "MotionSelectedKeys": "Selected keys: "
     },
     "EffectScene": {
+        "AudioAllSpeakers": "All players",
+        "AudioMissingSpeaker": "Missing player (choose again)",
+        "AudioSpeaker": "Voice player",
         "MotionTitle": "Effect Editor",
         "MotionNew": "New",
         "MotionSave": "Save effects",

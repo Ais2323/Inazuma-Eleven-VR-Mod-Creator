@@ -7,12 +7,12 @@ public sealed partial class MotionSceneController {
  internal MotionRuntime Runtime=>runtime;
  internal string SelectedBone=>bone;
  internal bool CanSelect(MotionObject o)=>o!=null&&(Effects==null||(o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Ball||o.kind==MotionObjectKind.Audio));
- bool TransformEditable=>Selected?.kind!=MotionObjectKind.Audio&&CanSelect(Selected)&&(Effects==null||Selected.kind==MotionObjectKind.Effect&&!doc.effects.First(e=>e.id==Selected.id).ballAura);
+ bool TransformEditable=>!ExpressionTimelineActive&&Selected?.kind!=MotionObjectKind.Audio&&CanSelect(Selected)&&(Effects==null||Selected.kind==MotionObjectKind.Effect&&!doc.effects.First(e=>e.id==Selected.id).ballAura);
  internal bool CanPick(MotionObject o)=>CanSelect(o)&&o.kind!=MotionObjectKind.Audio&&(Effects==null||o.kind==MotionObjectKind.Ball||!string.IsNullOrEmpty(doc.effects.First(e=>e.id==o.id).part)||doc.effects.First(e=>e.id==o.id).ballAura);
  internal GameObject ObjectRoot(MotionObject o)=>o.kind==MotionObjectKind.Effect?runtime.EffectLayers?.Root(o.id):runtime.Actors.TryGetValue(o.id,out var actor)?actor.Root:null;
  internal void RefreshEffectTimeline(){selectedKey=-1;BuildKeys();Evaluate();RefreshInspector();}
- MotionTrack TimelineTrack(bool create=false)=>Selected?.kind==MotionObjectKind.Audio?doc.audio.First(a=>a.id==Selected.id).events:Effects!=null&&Selected?.kind==MotionObjectKind.Ball?null:Effects?.ColorTimeline??(create?Selected?.Track(KeyBone):Selected?.tracks.FirstOrDefault(t=>t.bone==KeyBone));
- string TimelineId=>Effects?.ColorTimelineId??KeyBone;
+ MotionTrack TimelineTrack(bool create=false)=>ExpressionTimelineActive?ExpressionTrack:Selected?.kind==MotionObjectKind.Audio?doc.audio.First(a=>a.id==Selected.id).events:Effects!=null&&Selected?.kind==MotionObjectKind.Ball?null:Effects?.ColorTimeline??(create?Selected?.Track(KeyBone):Selected?.tracks.FirstOrDefault(t=>t.bone==KeyBone));
+ string TimelineId=>ExpressionTimelineActive?(expressionTimeline==1?"@face":"@mouth"):Effects?.ColorTimelineId??KeyBone;
  void MarkTimelineEdited(){if(Selected?.kind==MotionObjectKind.Audio)doc.audioEdited=true;else Effects?.MarkColorEdited();}
  internal void ChangeEffects(Action action){Edit(action);}
  internal void SynchronizeEffects(Action action,Action ready=null){if(Loading.IsRunning)return;BeginEdit();action();Loading.Run(()=>Prepare());IEnumerator Prepare(){yield return FinishObjectEdit();ready?.Invoke();}}

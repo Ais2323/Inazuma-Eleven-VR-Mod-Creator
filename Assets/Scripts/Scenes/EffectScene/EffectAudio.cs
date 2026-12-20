@@ -7,10 +7,10 @@ using G4Composition;
 // Audio keys are discrete events. MotionTrack is only the shared marker/editing
 // container; its interpolation and pose values are never used for audio.
 [Serializable] public sealed class EffectAudioLayer {
- public string id,bank="waza_stream",cue;
+ public string id,bank="waza_stream",cue,speakerId;
  public bool shout,characterShout,enabled=true;
  public float volume=1,trimStart,trimEnd;
- // -1 is a shout flag resolved against the performing cast, never a UI actor pick.
+ // speakerId binds an editor character; nativeSeat preserves imported/legacy cues.
  public int nativeSeat=-1;
  public MotionTrack events=new();
  internal void Validate(){
@@ -65,8 +65,19 @@ internal static class EffectAudioCatalog {
  }
  internal static string BankPath(string bank)=>Path.Combine(DumpDataManager.CommonPath,"sound_asset",bank+".awb");
  internal static string VoiceCue(EffectAudioLayer layer,MotionMakerDocument doc,string current=null)=>!string.IsNullOrEmpty(layer.cue)?layer.cue:layer.characterShout?"sp050":current??doc.audioTechnique??doc.sourceResource;
+ internal static void RemapSpeakers(MotionMakerDocument previous,MotionMakerDocument next){
+  var oldCast=MotionCast.Characters(previous);var newCast=MotionCast.Characters(next);
+  foreach(var layer in next.audio.Where(a=>a.shout&&!string.IsNullOrEmpty(a.speakerId)&&!newCast.Any(p=>p.id==a.speakerId))){
+   int seat=Array.FindIndex(oldCast,p=>p.id==layer.speakerId);var original=oldCast.ElementAtOrDefault(seat);var target=newCast.ElementAtOrDefault(seat);
+   if(original==null||target==null||original.role!=target.role)throw new InvalidDataException("New motion is missing a selected voice player. Choose the voice player again before replacing the motion.");layer.speakerId=target.id;
+  }
+ }
+ internal static int[] Speakers(EffectAudioLayer layer,MotionMakerDocument doc){
+  var people=MotionCast.Characters(doc);if(!string.IsNullOrEmpty(layer.speakerId)){int index=Array.FindIndex(people,p=>p.id==layer.speakerId);return index>=0&&index<4?new[]{index}:Array.Empty<int>();}
+  if(layer.nativeSeat>=0)return new[]{layer.nativeSeat};return Enumerable.Range(0,Math.Min(4,people.Length)).ToArray();
+ }
  internal static string VoiceBank(MotionMakerDocument doc,int seat){
-  var people=doc.objects.Where(o=>o.kind==MotionObjectKind.Character).OrderBy(o=>o.role==MotionCharacterRole.Initiator?0:1).ToArray();
+  var people=MotionCast.Characters(doc);
   var actor=people.ElementAtOrDefault(seat);if(actor==null)return null;try{return VoicePreviewAudio.ResolveBank(DumpDataManager.CommonPath,actor.characterId,null);}catch(FileNotFoundException){return null;}
  }
 }

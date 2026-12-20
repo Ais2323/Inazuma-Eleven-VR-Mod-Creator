@@ -297,6 +297,11 @@
         "EffectEdit": "編輯特效"
     },
     "MotionScene": {
+        "MotionMouthExpression": "嘴巴表情",
+        "MotionMouthTimeline": "時間軸：嘴巴",
+        "MotionFaceExpression": "臉部表情",
+        "MotionFaceTimeline": "時間軸：臉部",
+        "MotionTransformTimeline": "時間軸：移動",
         "MotionTitle": "動作片段編輯器",
         "MotionNew": "新增",
         "MotionSave": "儲存動作",
@@ -349,6 +354,9 @@
         "MotionSelectedKeys": "已選影格："
     },
     "EffectScene": {
+        "AudioAllSpeakers": "所有球員",
+        "AudioMissingSpeaker": "球員已不存在，請重新選擇",
+        "AudioSpeaker": "喊聲球員",
         "MotionTitle": "特效編輯器",
         "MotionNew": "新增",
         "MotionSave": "儲存特效",

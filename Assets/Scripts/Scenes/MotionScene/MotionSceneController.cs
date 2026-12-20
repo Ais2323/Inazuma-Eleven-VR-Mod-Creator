@@ -55,6 +55,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   else yield return LoadDocument(MotionMakerDocument.New(),null);
  }
  void Bind(){
+  InitializeExpressions();
   treeTemplate.SetActive(false);keyTemplate.SetActive(false);characterRowTemplate.gameObject.SetActive(false);characterPanel.SetActive(false);confirmPanel.SetActive(false);
   newButton.onClick.AddListener(()=>Confirm(()=>{if(Effects!=null)Effects.New();else RunLoad(MotionMakerDocument.New(),null);}));
   saveButton.onClick.AddListener(()=>Save(false));loadButton.onClick.AddListener(()=>Confirm(Load));backButton.onClick.AddListener(()=>Confirm(Return));saveApplyButton.onClick.AddListener(()=>Save(true));
@@ -75,7 +76,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   farInput.onEndEdit.AddListener(s=>{if(Selected?.kind==MotionObjectKind.Camera&&Parse(s,out float v)&&v>Selected.nearClip)Edit(()=>Selected.farClip=v);});
   undoButton.onClick.AddListener(()=>History(undo,redo));redoButton.onClick.AddListener(()=>History(redo,undo));
   if(copyKeyButton!=null)copyKeyButton.onClick.AddListener(CopyKeyframe);if(pasteKeyButton!=null)pasteKeyButton.onClick.AddListener(PasteKeyframe);
-  addKeyButton.onClick.AddListener(()=>{if(Selected!=null)Edit(()=>{MarkTimelineEdited();var track=TimelineTrack(true);track.Put(frame,Selected.kind==MotionObjectKind.Audio?new MotionKey():track.Sample(frame));});});
+  addKeyButton.onClick.AddListener(()=>{if(Selected!=null)Edit(()=>{MarkTimelineEdited();var track=TimelineTrack(true);track.Put(frame,Selected.kind==MotionObjectKind.Audio?new MotionKey():ExpressionTimelineActive?new MotionKey{expression=MotionExpressions.Value(track,frame)}:track.Sample(frame));});});
   deleteKeyButton.onClick.AddListener(DeleteSelectedKeys);
   keyFrameInput.onEndEdit.AddListener(s=>{if(Selected?.kind==MotionObjectKind.Audio){if(int.TryParse(s,out int at))SetAudioTriggerFrame(at);return;}if(Selected==null||selectedKey<0||!int.TryParse(s,out var f))return;var key=TimelineTrack(true).keys.FirstOrDefault(k=>k.frame==selectedKey);if(key!=null)Edit(()=>MoveKey(key,f));});
   moveToolButton.onClick.AddListener(()=>SetTransformTool(false));rotateToolButton.onClick.AddListener(()=>SetTransformTool(true));
@@ -109,7 +110,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
  void AddObject(MotionObjectKind kind){if(doc==null||Loading.IsRunning)return;if(Effects!=null){Effects.OpenAdd();return;}BeginEdit();var o=new MotionObject{kind=kind,name=kind==MotionObjectKind.Ball?T("MotionBall"):T("MotionCharacter"),role=doc.objects.Any(x=>x.kind==MotionObjectKind.Character&&x.role==MotionCharacterRole.Initiator)?MotionCharacterRole.Partner:MotionCharacterRole.Initiator};o.Track().Put(0,new MotionKey{position=new Vector3(doc.objects.Count-1,0,0)});doc.objects.Add(o);objectId=o.id;bone="";Loading.Run(()=>FinishObjectEdit());}
  IEnumerator FinishObjectEdit(){bool ok=false;try{yield return runtime.Synchronize(()=>!isActiveAndEnabled);ok=true;}finally{if(!ok&&editBefore!=null){doc=JsonUtility.FromJson<MotionMakerDocument>(editBefore);runtime.Document=doc;if(!doc.objects.Any(o=>o.id==objectId)){objectId=null;bone="";}dragEditing=false;editBefore=null;foreach(var actor in runtime.Actors)actor.Value.Root.SetActive(doc.objects.Any(o=>o.id==actor.Key));RefreshAll();}}EndEdit();}
  void DeleteObject(){if(Effects!=null){DeleteEffectSelection();return;}var o=Selected;if(o==null||o.kind==MotionObjectKind.Camera)return;Edit(()=>{doc.objects.Remove(o);objectId=null;bone="";});foreach(var a in runtime.Actors)a.Value.Root.SetActive(doc.objects.Any(x=>x.id==a.Key));}
- internal void Select(string id,string joint=""){selectedKeys.Clear();rangeAnchor=null;if(doc==null||id!=null&&!CanSelect(doc.objects.FirstOrDefault(o=>o.id==id)))return;if(Effects?.colorTimelineToggle!=null)Effects.colorTimelineToggle.SetIsOnWithoutNotify(false);ResetAimTarget();objectId=id;bone=joint;if(Effects!=null&&joint==""&&doc.objects.FirstOrDefault(o=>o.id==id)?.bones.Count>0)expanded.Add(id);selectedKey=-1;playing=false;RefreshAll();}
+ internal void Select(string id,string joint=""){selectedKeys.Clear();rangeAnchor=null;if(doc==null||id!=null&&!CanSelect(doc.objects.FirstOrDefault(o=>o.id==id)))return;if(Effects?.colorTimelineToggle!=null)Effects.colorTimelineToggle.SetIsOnWithoutNotify(false);ResetAimTarget();objectId=id;bone=joint;expressionTimeline=0;if(Effects!=null&&joint==""&&doc.objects.FirstOrDefault(o=>o.id==id)?.bones.Count>0)expanded.Add(id);selectedKey=-1;playing=false;RefreshAll();}
  internal void SetFrame(int value){StopAudio();Effects?.StopAudioAudition();if(doc==null)return;playing=false;frame=Mathf.Clamp(value,0,doc.lengthFrames);lastFrame=frame;Evaluate();RefreshInspector();}
  void Numeric(int axis,string text,bool rotation){Effects?.LeaveColorTimeline();if(!TransformEditable||!Parse(text,out float v))return;var o=Selected;if(!rotation&&UsesAimControl){var target=Origin;target[axis]=v;Edit(()=>SetWorldPosition(o,bone,target));return;}bool locked=bone!=""&&o.lockBoneLength&&!Hip(o,bone);if(!rotation&&locked){RefreshInspector();return;}Edit(()=>{var p=o.Pose(bone,frame);if(rotation){var e=p.rotation.eulerAngles;e[axis]=v;p.rotation=Quaternion.Euler(e);}else if(bone!=""&&o.lockBoneLength&&Hip(o,bone)){var root=o.Pose("",frame);root.position[axis]=v;o.Track().Put(frame,root);return;}else p.position[axis]=v;o.Track(bone).Put(frame,p);});}
  static bool Hip(MotionObject o,string b)=>b=="c_c_1_0"||b.IndexOf("hip",StringComparison.OrdinalIgnoreCase)>=0;
@@ -133,8 +134,8 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   foreach(var field in new[]{fovInput,nearInput,farInput})field.gameObject.SetActive(cam);
   fovInput.SetTextWithoutNotify(Number(p.fov));nearInput.SetTextWithoutNotify(Number(o?.nearClip??.01f));farInput.SetTextWithoutNotify(Number(o?.farClip??5000));
   if(!lengthInput.isFocused)lengthInput.SetTextWithoutNotify(Number(doc.Duration));timeSlider.maxValue=doc.lengthFrames;timeSlider.SetValueWithoutNotify(frame);timeText.text=$"{frame} / {doc.lengthFrames} ({frame/60f:0.00} / {doc.Duration:0.00} s)";
-  keyText.text=(Effects?.ColorTimelineLabel??(KeyBone==""?(o?.name??""):KeyBone))+(selectedKeys.Count>0?" / "+T("MotionSelectedKeys")+selectedKeys.Count:"");keyFrameInput.SetTextWithoutNotify((selectedKey>=0?selectedKey:frame).ToString());
-  RefreshKeyIndicators();RefreshKeySelection();Effects?.RefreshInspector();
+  keyText.text=(ExpressionTimelineLabel??Effects?.ColorTimelineLabel??(KeyBone==""?(o?.name??""):KeyBone))+(selectedKeys.Count>0?" / "+T("MotionSelectedKeys")+selectedKeys.Count:"");keyFrameInput.SetTextWithoutNotify((selectedKey>=0?selectedKey:frame).ToString());
+  RefreshExpressions();RefreshKeyIndicators();RefreshKeySelection();Effects?.RefreshInspector();
   if(focusButton!=null)focusButton.interactable=o!=null;
   undoButton.interactable=undo.Count>0;redoButton.interactable=redo.Count>0;deleteObjectButton.interactable=o!=null&&o.kind!=MotionObjectKind.Camera&&(Effects==null||o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio);addKeyButton.interactable=deleteKeyButton.interactable=o!=null&&(Effects==null||o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio);moveToolButton.interactable=rotate;rotateToolButton.interactable=!rotate;refreshing=false;
  }

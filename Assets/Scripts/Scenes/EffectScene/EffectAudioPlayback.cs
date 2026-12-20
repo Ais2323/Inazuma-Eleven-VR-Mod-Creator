@@ -18,7 +18,8 @@ internal static class EffectAudioSamples {
   return VoicePreviewAudio.DecodeWave(bank,clips[0].WaveId,token);
  }
  internal static VoicePreviewAudio.Result Decode(EffectAudioLayer layer,MotionMakerDocument doc,CancellationToken token){
-  string bank=layer.shout?EffectAudioCatalog.VoiceBank(doc,layer.nativeSeat):EffectAudioCatalog.BankPath(layer.bank);
+  var speakers=layer.shout?EffectAudioCatalog.Speakers(layer,doc):new[]{-1};if(speakers.Length==0)return null;
+  string bank=layer.shout?EffectAudioCatalog.VoiceBank(doc,speakers[0]):EffectAudioCatalog.BankPath(layer.bank);
   return Decode(bank,layer.shout?EffectAudioCatalog.VoiceCue(layer,doc):layer.cue,token);
  }
  internal static (int start,int end) Range(EffectAudioLayer layer,VoicePreviewAudio.Result audio){
@@ -42,10 +43,10 @@ internal sealed class EffectAudioPlayback:IDisposable {
  internal static IEnumerable<MotionKey> Due(MotionTrack events,float from,float to){int first=(int)Math.Floor(from+.00001),last=(int)Math.Floor(to+.00001);return events.keys.Where(k=>k.frame>first&&k.frame<=last);}
  internal IEnumerator Prepare(IEnumerable<Span> spans,Func<bool> cancelled){
   foreach(var span in spans)foreach(var layer in span.doc.audio.Where(a=>a.enabled)){
-   int count=layer.shout&&layer.nativeSeat<0?Math.Min(4,span.doc.objects.Count(o=>o.kind==MotionObjectKind.Character)):1;
-   for(int index=0;index<count;index++){
+   var speakers=layer.shout?EffectAudioCatalog.Speakers(layer,span.doc):new[]{-1};
+   foreach(int seat in speakers){
     if(cancelled())yield break;string bank=null,cue=layer.shout?EffectAudioCatalog.VoiceCue(layer,span.doc,span.technique):layer.cue;
-    try{bank=layer.shout?EffectAudioCatalog.VoiceBank(span.doc,layer.nativeSeat<0?index:layer.nativeSeat):EffectAudioCatalog.BankPath(layer.bank);}catch(Exception e){AppLog.Warning("[Hissatsu audio] "+e.Message);}
+    try{bank=layer.shout?EffectAudioCatalog.VoiceBank(span.doc,seat):EffectAudioCatalog.BankPath(layer.bank);}catch(Exception e){AppLog.Warning("[Hissatsu audio] "+e.Message);}
     if(bank==null)continue;string key=bank+"|"+cue;if(cache.ContainsKey(key)||missing.Contains(key))continue;
     var token=cancellation.Token;var task=Task.Run(()=>EffectAudioSamples.Decode(bank,cue,token),token);
     while(!task.IsCompleted){if(cancelled())yield break;yield return null;}
@@ -67,7 +68,7 @@ internal sealed class EffectAudioPlayback:IDisposable {
  }
  internal void Audition(EffectAudioLayer layer,MotionMakerDocument doc){Stop();PlayCast(layer,doc,0,float.MaxValue);}
  void PlayCast(EffectAudioLayer layer,MotionMakerDocument doc,float offset,float duration,string technique=null){
-  if(layer.shout&&layer.nativeSeat<0){int count=doc.objects.Count(o=>o.kind==MotionObjectKind.Character);for(int seat=0;seat<Math.Min(4,count);seat++)Play(layer,doc,offset,duration,seat,technique);}
+  if(layer.shout){foreach(int seat in EffectAudioCatalog.Speakers(layer,doc))Play(layer,doc,offset,duration,seat,technique);}
   else Play(layer,doc,offset,duration,layer.nativeSeat,technique);
  }
  async void Play(EffectAudioLayer layer,MotionMakerDocument doc,float offset,float duration,int seat,string technique){

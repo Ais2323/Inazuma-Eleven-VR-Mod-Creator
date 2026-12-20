@@ -7,7 +7,7 @@ using UnityEngine.UI;
 
 public sealed partial class EffectSceneController {
  bool audioBrowsing,audioRefreshing;string replaceAudioId;
- GameObject audioPanel;Dropdown audioKind,audioShoutCue;InputField audioName,audioVolume,audioTrimStart,audioTrimEnd,audioVoiceSearch,audioFrame;Toggle audioEnabled;Text audioSource,audioFrameLabel,audioFrames;
+ GameObject audioPanel;Dropdown audioKind,audioShoutCue,audioSpeaker;Text audioSpeakerLabel;readonly List<string> audioSpeakerIds=new();InputField audioName,audioVolume,audioTrimStart,audioTrimEnd,audioVoiceSearch,audioFrame;Toggle audioEnabled;Text audioSource,audioFrameLabel,audioFrames;
  Button audioChoose,audioTest;EffectAudioPlayback audition;
  readonly List<Text> audioSettingLabels=new();
  readonly List<string> voiceChoices=new();string[] allVoiceChoices=Array.Empty<string>();string voiceCatalogSignature,voiceChoicesSignature;
@@ -22,10 +22,12 @@ public sealed partial class EffectSceneController {
   var rect=audioPanel.GetComponent<RectTransform>();rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=Vector2.zero;rect.offsetMax=Vector2.zero;audioPanel.GetComponent<Image>().color=new Color(.12f,.12f,.12f,1);
   AudioLabel("AudioTitle",8);audioName=AudioInput(34);audioName.onEndEdit.AddListener(value=>{if(SelectedAudio!=null)editor.ChangeEffects(()=>editor.Selected.name=value);});
   audioKind=Instantiate(cutDropdown,audioPanel.transform,false);DisableAudioLocalization(audioKind.gameObject);audioKind.onValueChanged=new Dropdown.DropdownEvent();AudioRect(audioKind.GetComponent<RectTransform>(),8,70,304,30);audioKind.ClearOptions();audioKind.AddOptions(new[]{T("AudioSound"),T("AudioShout"),T("AudioCharacterShout")}.ToList());
-  audioKind.onValueChanged.AddListener(value=>{if(audioRefreshing||SelectedAudio==null)return;if(value==0&&SelectedAudio.shout){OpenAudio(SelectedAudio.id);return;}EditAudio(()=>{SelectedAudio.shout=value>0;SelectedAudio.characterShout=value==2;SelectedAudio.cue=value==2?"sp050":null;SelectedAudio.nativeSeat=-1;SelectedAudio.trimStart=SelectedAudio.trimEnd=0;});});
+  audioKind.onValueChanged.AddListener(value=>{if(audioRefreshing||SelectedAudio==null)return;if(value==0&&SelectedAudio.shout){OpenAudio(SelectedAudio.id);return;}EditAudio(()=>{SelectedAudio.shout=value>0;SelectedAudio.characterShout=value==2;SelectedAudio.cue=value==2?"sp050":null;SelectedAudio.nativeSeat=-1;SelectedAudio.speakerId=value>0?MotionCast.Characters(editor.Document).FirstOrDefault()?.id:null;SelectedAudio.trimStart=SelectedAudio.trimEnd=0;});});
   audioSource=AudioLabel("AudioSource",110);audioChoose=AudioButton("AudioChoose",154,()=>OpenAudio(SelectedAudio?.id));
   audioVoiceSearch=AudioInput(198);audioVoiceSearch.SetTextWithoutNotify("");if(audioVoiceSearch.placeholder is Text placeholder)placeholder.text=T("AudioVoiceSearch");audioVoiceSearch.onValueChanged.AddListener(_=>RefreshVoiceChoices());
   audioShoutCue=Instantiate(cutDropdown,audioPanel.transform,false);DisableAudioLocalization(audioShoutCue.gameObject);audioShoutCue.onValueChanged=new Dropdown.DropdownEvent();AudioRect(audioShoutCue.GetComponent<RectTransform>(),8,234,304,30);audioShoutCue.ClearOptions();audioShoutCue.onValueChanged.AddListener(value=>{if(!audioRefreshing&&SelectedAudio?.characterShout==true&&value>=0&&value<voiceChoices.Count)EditAudio(()=>SelectedAudio.cue=voiceChoices[value]);});
+  audioSpeakerLabel=AudioLabel("AudioSpeaker",194);audioSpeaker=Instantiate(cutDropdown,audioPanel.transform,false);DisableAudioLocalization(audioSpeaker.gameObject);audioSpeaker.onValueChanged=new Dropdown.DropdownEvent();AudioRect(audioSpeaker.GetComponent<RectTransform>(),8,216,304,28);
+  audioSpeaker.onValueChanged.AddListener(index=>{if(audioRefreshing||SelectedAudio==null||index<0||index>=audioSpeakerIds.Count)return;EditAudio(()=>{SelectedAudio.speakerId=audioSpeakerIds[index];SelectedAudio.nativeSeat=-1;});});
   audioSettingLabels.Add(AudioLabel("AudioVolume",194));audioVolume=AudioInput(216);audioSettingLabels.Add(AudioLabel("AudioTrimStart",254));audioTrimStart=AudioInput(276);audioSettingLabels.Add(AudioLabel("AudioTrimEnd",314));audioTrimEnd=AudioInput(336);
   audioVolume.onEndEdit.AddListener(value=>AudioNumber(value,0));audioTrimStart.onEndEdit.AddListener(value=>AudioNumber(value,1));audioTrimEnd.onEndEdit.AddListener(value=>AudioNumber(value,2));
   audioFrameLabel=AudioLabel("AudioTriggerFrame",366);audioFrame=AudioInput(366);audioFrame.onEndEdit.AddListener(value=>{if(int.TryParse(value,out int at)&&at>=0&&at<editor.Document.lengthFrames)editor.SetAudioTriggerFrame(at);else RefreshAudioInspector();});audioFrames=AudioLabel("AudioTriggerFrames",398);audioFrames.fontSize=14;
@@ -53,8 +55,8 @@ public sealed partial class EffectSceneController {
  }
  void AddAudio(EffectAudioLayer layer,string label){
   string id=replaceAudioId;editor.ChangeEffects(()=>{editor.Document.audioEdited=true;var old=editor.Document.audio.FirstOrDefault(a=>a.id==id);
-   if(old!=null){layer.id=old.id;layer.events=old.events;layer.enabled=old.enabled;layer.volume=old.volume;editor.Document.audio[editor.Document.audio.IndexOf(old)]=layer;editor.Document.objects.First(o=>o.id==id).name=label;}
-   else id=EffectAudioCatalog.Add(editor.Document,layer,editor.Frame,label).id;
+   if(old!=null){layer.id=old.id;layer.events=old.events;layer.speakerId=old.speakerId;layer.nativeSeat=old.nativeSeat;layer.enabled=old.enabled;layer.volume=old.volume;editor.Document.audio[editor.Document.audio.IndexOf(old)]=layer;editor.Document.objects.First(o=>o.id==id).name=label;}
+   else {if(layer.shout)layer.speakerId=MotionCast.Characters(editor.Document).FirstOrDefault()?.id;id=EffectAudioCatalog.Add(editor.Document,layer,editor.Frame,label).id;}
   });audioBrowsing=false;addPanel.SetActive(false);editor.Select(id);
  }
  string CharacterVoiceLabel(string cue){
@@ -79,7 +81,17 @@ public sealed partial class EffectSceneController {
   audioSource.text=layer.characterShout?T("AudioCharacterShoutHint")+"\n"+CharacterVoiceLabel(EffectAudioCatalog.VoiceCue(layer,editor.Document)):layer.shout?T("AudioShoutHint"):layer.bank+" / "+layer.cue;audioChoose.gameObject.SetActive(!layer.shout);AudioRect(audioSource.rectTransform,8,110,304,layer.characterShout?80:layer.shout?120:40);
   audioVoiceSearch.gameObject.SetActive(layer.characterShout);audioShoutCue.gameObject.SetActive(layer.characterShout);if(layer.characterShout)RefreshVoiceChoices();
   foreach(var label in audioSettingLabels)label.gameObject.SetActive(!layer.shout);foreach(var input in new[]{audioVolume,audioTrimStart,audioTrimEnd})input.gameObject.SetActive(!layer.shout);
-  float triggerY=layer.characterShout?278:layer.shout?242:366;AudioRect(audioFrameLabel.rectTransform,8,triggerY,148,28);AudioRect(audioFrame.GetComponent<RectTransform>(),164,triggerY,148,28);if(!audioFrame.isFocused)audioFrame.SetTextWithoutNotify(editor.AudioTriggerFrame.ToString());
+  var cast=MotionCast.Characters(editor.Document);bool showSpeaker=layer.shout&&(cast.Length>1||!string.IsNullOrEmpty(layer.speakerId)&&!cast.Any(p=>p.id==layer.speakerId));
+  audioSpeaker.gameObject.SetActive(showSpeaker);audioSpeakerLabel.gameObject.SetActive(showSpeaker);
+  if(showSpeaker){
+   audioSpeakerIds.Clear();audioSpeakerIds.Add("");var options=new List<string>{T("AudioAllSpeakers")};foreach(var person in cast.Take(4)){audioSpeakerIds.Add(person.id);options.Add(person.name+" / "+person.characterId);}
+   string selectedSpeaker=layer.speakerId;if(string.IsNullOrEmpty(selectedSpeaker)&&layer.nativeSeat>=0&&layer.nativeSeat<cast.Length)selectedSpeaker=cast[layer.nativeSeat].id;
+   if(!string.IsNullOrEmpty(selectedSpeaker)&&!audioSpeakerIds.Contains(selectedSpeaker)){audioSpeakerIds.Add(selectedSpeaker);options.Add(T("AudioMissingSpeaker"));}
+   audioSpeaker.ClearOptions();audioSpeaker.AddOptions(options);audioSpeaker.SetValueWithoutNotify(Math.Max(0,audioSpeakerIds.IndexOf(selectedSpeaker??"")));
+  }
+  float speakerY=layer.characterShout?194:236;AudioRect(audioSpeakerLabel.rectTransform,8,speakerY,304,20);AudioRect(audioSpeaker.GetComponent<RectTransform>(),8,speakerY+22,304,28);
+  float speakerOffset=showSpeaker?54:0;AudioRect(audioVoiceSearch.GetComponent<RectTransform>(),8,198+speakerOffset,304,28);AudioRect(audioShoutCue.GetComponent<RectTransform>(),8,234+speakerOffset,304,30);
+  float triggerY=(layer.characterShout?278:layer.shout?242:366)+speakerOffset;AudioRect(audioFrameLabel.rectTransform,8,triggerY,148,28);AudioRect(audioFrame.GetComponent<RectTransform>(),164,triggerY,148,28);if(!audioFrame.isFocused)audioFrame.SetTextWithoutNotify(editor.AudioTriggerFrame.ToString());
   AudioRect(audioFrames.rectTransform,8,triggerY+32,304,36);audioFrames.text=T("AudioTriggerFrames")+" "+string.Join(", ",layer.events.keys.Select(k=>k.frame));
   AudioRect(audioEnabled.GetComponent<RectTransform>(),8,triggerY+76,304,28);AudioRect(audioTest.GetComponent<RectTransform>(),8,triggerY+112,304,28);
   if(!audioVolume.isFocused)audioVolume.SetTextWithoutNotify(layer.volume.ToString("0.####",CultureInfo.InvariantCulture));if(!audioTrimStart.isFocused)audioTrimStart.SetTextWithoutNotify(layer.trimStart.ToString("0.####",CultureInfo.InvariantCulture));if(!audioTrimEnd.isFocused)audioTrimEnd.SetTextWithoutNotify(layer.trimEnd.ToString("0.####",CultureInfo.InvariantCulture));

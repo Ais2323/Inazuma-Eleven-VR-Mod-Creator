@@ -14,7 +14,7 @@ namespace G4Runtime
         internal sealed class Curve
         {
             internal int Type,Parameter;
-            internal bool Step;
+            internal bool Step,ByteValues;
             internal ushort[] Frames;
             internal Vector4[] Values;
             internal Vector4 Sample(float frame)

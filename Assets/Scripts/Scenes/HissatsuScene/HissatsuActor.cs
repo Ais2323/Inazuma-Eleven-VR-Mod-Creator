@@ -187,6 +187,9 @@ internal sealed class HissatsuActor
             uint hash=b.U32(Section(0x7a)+start*4);if(!uvTargets.TryGetValue(hash,out var targets))uvTargets[hash]=targets=new List<(Material,int)>();targets.Add((material,0));
         }
     }
+    internal int FaceExpression {get;private set;}
+    internal int MouthExpression {get;private set;}
+    internal void SetExpression(int channel,int value){value=Mathf.Clamp(value,0,7);if(channel==0)FaceExpression=value;else MouthExpression=value;foreach(var material in materials)if(MotionExpressions.Channel(material.name)==channel&&material.HasProperty("_ExpressionOffset"))material.SetVector("_ExpressionOffset",MotionExpressions.Offset(value));}
     internal void IncomingBallAppearance()
     {
         foreach(var material in materials)
@@ -476,6 +479,7 @@ internal sealed class HissatsuActor
     }
     internal void MaterialFrame(string cut,float seconds)
     {
+        SetExpression(0,0);SetExpression(1,0);
         foreach(var material in materials){material.mainTextureOffset=uvOffsets[material];material.color=colors[material];}
         foreach(var entry in uvRows)for(int slot=0;slot<entry.Value.Length/2;slot++){string prefix=UvPrefix(entry.Key,slot);entry.Key.SetVector(prefix+"Row0",entry.Value[slot*2]);entry.Key.SetVector(prefix+"Row1",entry.Value[slot*2+1]);}
         foreach(var entry in ambientColors)entry.Key.SetFloat("_Gain",1+entry.Value.x);
@@ -496,6 +500,7 @@ internal sealed class HissatsuActor
                     // and overwrites opacity with unrelated lighting controls.
                     if(c.Type>=16&&c.Type<=19&&c.Parameter==0){color[c.Type-16]=v.x;material.color=color;}
                     else if(c.Type==16&&c.Parameter==1&&ambientColors.ContainsKey(material))material.SetFloat("_Gain",1+v.x);
+                    else if(c.Type==32&&c.Parameter==4&&MotionExpressions.Channel(material.name)>=0)SetExpression(MotionExpressions.Channel(material.name),Mathf.RoundToInt(v.x));
                     else if(c.Type>=32&&c.Type<=35&&c.Parameter<8){string name="_Param"+c.Parameter;if(material.HasProperty(name)){var parameter=material.GetVector(name);parameter[c.Type-32]=v.x;material.SetVector(name,parameter);}}
                 }
                 }

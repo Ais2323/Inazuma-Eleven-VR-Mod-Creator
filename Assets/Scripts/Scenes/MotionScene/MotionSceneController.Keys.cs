@@ -31,7 +31,7 @@ public sealed partial class MotionSceneController
     }
     internal int BoneKeyState(MotionObject item,string joint)
     {
-        var track=item?.kind==MotionObjectKind.Audio?doc.audio.FirstOrDefault(a=>a.id==item.id)?.events:item?.tracks.FirstOrDefault(t=>t.bone==joint);
+        var track=item==Selected&&joint==""&&ExpressionTimelineActive?ExpressionTrack:item?.kind==MotionObjectKind.Audio?doc.audio.FirstOrDefault(a=>a.id==item.id)?.events:item?.tracks.FirstOrDefault(t=>t.bone==joint);
         return track==null||track.keys.Count==0?0:track.keys.Any(k=>k.frame==frame)?2:1;
     }
     internal Color BoneMarkerColor(MotionObject item,string joint)

@@ -41,7 +41,7 @@ internal sealed class HissatsuNativeTracks
                 // otherwise an inherited Ex offset moves the whole authored
                 // scene (including its camera) a second time.
                 var doc=clip.hasEffects?clip.effects.motion:clip.authoredMotion;
-                if(authored!=null)foreach(var actorBank in authored.ActorBanks(local,output))packs.Add("{actor="+Q(actorBank.Key)+",cut="+Q(output)+",banks={G4MT={file="+Q(actorBank.Value)+",fast=true}}}");
+                if(authored!=null)foreach(var actorBank in authored.ActorBanks(local,output))packs.Add("{actor="+Q(actorBank.Key)+",cut="+Q(output)+",banks={G4MT={file="+Q(actorBank.Value)+",fast=true},G4MA={file="+Q(actorBank.Value)+",fast=true}}}");
                 effects.Add(HissatsuSourceEffects.Visibility(doc,start,native));
                 var fragment=clip.hasEffects?null:HissatsuSourceEffects.Build(doc,start);
                 if(fragment!=null)effects.Add(fragment);
@@ -231,7 +231,7 @@ local function patch(bytes,replacements)
   for _,kind in ipairs({'G4MT','G4MA','G4VS','G4TP'}) do
     local hex,b=replacements[kind],bs[kind]
     if hex then
-      local interval=b or bs.G4MT;assert(interval,'missing bank interval')
+      local interval=(type(hex)=='table' and hex.fast and bs.G4MT) or b or bs.G4MT;assert(interval,'missing bank interval')
       local old=original:sub(interval.at+1,interval.at+interval.size)
       local replacement
       if type(hex)=='table' then
