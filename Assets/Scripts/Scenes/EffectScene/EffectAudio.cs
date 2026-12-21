@@ -12,9 +12,12 @@ using G4Composition;
  public float volume=1,trimStart,trimEnd;
  // speakerId binds an editor character; nativeSeat preserves imported/legacy cues.
  public int nativeSeat=-1;
+ // 0 retains the original/full cue; 1/2 select native _sp_0/_sp_1 cues.
+ public int techniquePart;
  public MotionTrack events=new();
  internal void Validate(){
   if(characterShout&&!shout)throw new InvalidDataException("Character shout must use character voice playback.");
+  if(techniquePart<0||techniquePart>2||techniquePart!=0&&(!shout||characterShout))throw new InvalidDataException("Invalid technique voice part.");
   if(string.IsNullOrEmpty(id)||events?.keys==null||!Finite(volume)||volume<0||volume>2||!Finite(trimStart)||!Finite(trimEnd)||trimStart<0||trimEnd<0||trimEnd>0&&trimEnd<=trimStart||nativeSeat< -1||nativeSeat>3)throw new InvalidDataException("Invalid audio settings.");
   if(!shout&&(!Safe(bank)||!Safe(cue))||shout&&!string.IsNullOrEmpty(cue)&&!Safe(cue))throw new InvalidDataException("Missing or invalid audio source.");
   int previous=-1;foreach(var key in events.keys){if(key==null||key.frame<0||key.frame<=previous)throw new InvalidDataException("Invalid audio trigger frames.");previous=key.frame;}
@@ -57,14 +60,20 @@ internal static class EffectAudioCatalog {
   doc.audio??=new();if(doc.audioInitialized){foreach(var layer in doc.audio.Where(a=>a!=null&&a.shout&&IsCharacterVoice(a.cue)))layer.characterShout=true;return;}doc.audioInitialized=true;
   foreach(var sound in Read(doc.sourceEvent)){
    int at=sound.frame-doc.sourceStart;if(at>=doc.lengthFrames||sound.kind==4&&at<0)continue;
-   Add(doc,new EffectAudioLayer{shout=sound.kind==4,characterShout=sound.kind==4&&IsCharacterVoice(sound.cue),cue=sound.cue,nativeSeat=sound.seat,trimStart=Math.Max(0,-at)/60f,trimEnd=sound.kind==0?Math.Max(0,doc.sourceEnd-sound.frame)/60f:0},Math.Max(0,at),sound.cue);
+   bool technique=sound.kind==4&&!IsCharacterVoice(sound.cue);
+   Add(doc,new EffectAudioLayer{shout=sound.kind==4,characterShout=sound.kind==4&&IsCharacterVoice(sound.cue),cue=technique?VoiceBase(sound.cue):sound.cue,techniquePart=technique?VoicePart(sound.cue):0,nativeSeat=sound.seat,trimStart=Math.Max(0,-at)/60f,trimEnd=sound.kind==0?Math.Max(0,doc.sourceEnd-sound.frame)/60f:0},Math.Max(0,at),sound.cue);
   }
  }
  internal static MotionObject Add(MotionMakerDocument doc,EffectAudioLayer layer,int frame,string name){
   var obj=new MotionObject{kind=MotionObjectKind.Audio,name=name,tracks=new()};layer.id=obj.id;layer.events.Put(frame,new MotionKey());doc.objects.Add(obj);doc.audio.Add(layer);return obj;
  }
  internal static string BankPath(string bank)=>Path.Combine(DumpDataManager.CommonPath,"sound_asset",bank+".awb");
- internal static string VoiceCue(EffectAudioLayer layer,MotionMakerDocument doc,string current=null)=>!string.IsNullOrEmpty(layer.cue)?layer.cue:layer.characterShout?"sp050":current??doc.audioTechnique??doc.sourceResource;
+ internal static int VoicePart(string cue)=>cue?.EndsWith("_sp_0",StringComparison.Ordinal)==true?1:cue?.EndsWith("_sp_1",StringComparison.Ordinal)==true?2:0;
+ internal static string VoiceBase(string cue)=>VoicePart(cue)>0?cue.Substring(0,cue.Length-5):cue;
+ internal static string VoiceCue(EffectAudioLayer layer,MotionMakerDocument doc,string current=null){
+  string cue=!string.IsNullOrEmpty(layer.cue)?layer.cue:layer.characterShout?"sp050":current??doc.audioTechnique??doc.sourceResource;
+  return layer.shout&&!layer.characterShout&&layer.techniquePart>0&&!string.IsNullOrEmpty(cue)?VoiceBase(cue)+"_sp_"+(layer.techniquePart-1):cue;
+ }
  internal static void RemapSpeakers(MotionMakerDocument previous,MotionMakerDocument next){
   var oldCast=MotionCast.Characters(previous);var newCast=MotionCast.Characters(next);
   foreach(var layer in next.audio.Where(a=>a.shout&&!string.IsNullOrEmpty(a.speakerId)&&!newCast.Any(p=>p.id==a.speakerId))){

@@ -13,7 +13,7 @@ internal static class EffectAudioSamples {
   if(string.IsNullOrEmpty(bank)||string.IsNullOrEmpty(cue)||!File.Exists(bank))return null;
   var cues=new VoiceCueBank(Path.ChangeExtension(bank,".acb"));
   var clips=cues.ExactCue(cue);if(clips.Count==0)clips=cues.Cues(new[]{cue});
-  if(clips.Count==0)clips=cues.Group(cue);
+  if(clips.Count==0&&EffectAudioCatalog.VoicePart(cue)==0)clips=cues.Group(cue);
   if(clips.Count==0)return null;
   return VoicePreviewAudio.DecodeWave(bank,clips[0].WaveId,token);
  }
