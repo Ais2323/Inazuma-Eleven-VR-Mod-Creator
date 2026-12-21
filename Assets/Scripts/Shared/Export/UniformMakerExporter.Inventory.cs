@@ -18,7 +18,7 @@ public static partial class UniformMakerExporter
         string exportedPath = Path.Combine(data, "common", "gamedata", "item", Path.GetFileName(nativePath));
         var items = CfgTable.Read(File.ReadAllBytes(File.Exists(exportedPath) ? exportedPath : nativePath), nativePath);
         var fashion = items.Rows.Where(row => row.Name == "ITEM_FASHION_INFO").ToArray();
-        var entries = new StringBuilder("type = \"VRFW.Shop\"\nschema = 2\n\n[[edit]]\ntarget = \"InazumaFantasy.general_store\"\nif_mod = \"InazumaFantasy\"\n");
+        var entries = new StringBuilder("type = \"VRFW.Shop\"\nschema = 2\n\n[[edit]]\ntarget = \"VictoryRoadDeluxe.Shop.General_Store\"\nif_mod = \"VictoryRoadDeluxe\"\n");
         foreach (var uniform in uniforms) {
             CfgTable.Row item;
             if (uniform.isNewUniform) {
@@ -30,9 +30,9 @@ public static partial class UniformMakerExporter
 
             // Fantasy's curated store does not inherit the retail BB list.
             // Its standard third-party kits cost 21 passion tokens (IECross).
-            entries.Append("\n  [[edit.entry]]\n  item = \"0x").Append(item.UInt(0).ToString("X8", System.Globalization.CultureInfo.InvariantCulture))
-                .Append("\"\n  price = ").Append(uniform.freeInShop ? 0 : 21)
-                .Append("\n  currency = \"tk_bb000001\"\n  stock = 1\n");
+            entries.Append("\n[[edit.sell]]\nitems = [").Append(FantasyScalar(FantasyId(item.UInt(0)))).Append("]\n")
+                .Append("price = { \"VR.Currency.Passion_Points\" = ").Append(uniform.freeInShop ? 0 : 21).Append(" }\nstock = 1\n");
+            if (uniform.freeInShop) entries.Append("unlock = []\n");
         }
         string directory = Path.Combine(modRoot, "content", "shops");
         Directory.CreateDirectory(directory);

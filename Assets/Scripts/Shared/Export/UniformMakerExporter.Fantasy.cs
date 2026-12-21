@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using G4Composition;
+using G4Runtime;
 
 public static partial class UniformMakerExporter
 {
@@ -68,14 +69,15 @@ public static partial class UniformMakerExporter
         }
         if (changedColors) FantasyWrite(modRoot, "content/base_tables/gamedata/character/chara_parts.toml", colors);
 
-        FantasyKits(configPath, looks);
+        var kits = new StringBuilder("type = \"VRFW.Game.Table\"\nschema = 1\n");
+        if (FantasyKits(configPath, kits)) FantasyWrite(modRoot, "content/base_tables/gamedata/character/uniform_config.toml", kits);
         FantasyWrite(modRoot, "content/looks/uniforms.toml", looks);
         File.Delete(configPath);
         File.Delete(partsPath);
         FantasyItems(data, modRoot, modName, preserveCharacterData);
     }
 
-    static void FantasyKits(string path, StringBuilder looks)
+    static bool FantasyKits(string path, StringBuilder declarations)
     {
         byte[] outputBytes = File.ReadAllBytes(path);
         byte[] nativeBytes = File.ReadAllBytes(Path.Combine(DumpDataManager.CommonPath, "gamedata", "character", Path.GetFileName(path)));
@@ -85,38 +87,42 @@ public static partial class UniformMakerExporter
         var models = output.GetList("m_UniformModelInfoList");
         var nativeInfos = native.GetList("m_UniformInfoList");
         var nativeModels = native.GetList("m_UniformModelInfoList");
-        var nativeById = Enumerable.Range(0, nativeInfos.Count).ToDictionary(i => native.U32(nativeInfos.Row(i)), nativeInfos.Row);
+        var nativeById = Enumerable.Range(0, nativeInfos.Count).ToDictionary(i => native.U32(nativeInfos.Row(i)), i => i);
         byte[] ModelRows(AvatarRecipeParser.Rdbnp.List list, uint span, byte[] bytes)
         {
             int first = (int)(span & 0xffff), count = (int)(span >> 16);
             return count == 0 ? Array.Empty<byte>() : bytes.Skip(list.Row(first)).Take(count * list.Stride).ToArray();
         }
-        var primary = new Dictionary<string, string> {
-            ["uniformFielderModelIdCrc"] = "fielder", ["uniformKeeperModelIdCrc"] = "keeper",
-            ["shoesFielderModelIdCrc"] = "shoes", ["gloveModelIdCrc"] = "glove"
-        };
+        if (!infos.FieldNames.SequenceEqual(new[] { "nameId", "modelInfo" }))
+            throw new InvalidDataException("Unsupported Fantasy uniform info fields.");
+        var modelRows = new List<string>(); var newInfos = new List<string>(); var changedInfos = new List<string>();
         for (int i = 0; i < infos.Count; i++) {
             int info = infos.Row(i);
             uint id = output.U32(info), span = output.U32(info + infos.Field("modelInfo"));
-            bool existing = nativeById.TryGetValue(id, out int original);
+            bool existing = nativeById.TryGetValue(id, out int originalIndex);
+            int original = existing ? nativeInfos.Row(originalIndex) : 0;
             if (existing && ModelRows(models, span, outputBytes).SequenceEqual(
                 ModelRows(nativeModels, native.U32(original + nativeInfos.Field("modelInfo")), nativeBytes))) continue;
-            // Kit info contains its id and model-list reference. Each model's
-            // complete cells below preserve the native style and equipment flags.
-            uint template = existing ? id : native.U32(nativeInfos.Row(0));
-            looks.Append("\n[[kit]]\nid = ").Append(FantasyId(id)).Append("\nfrom = ").Append(FantasyId(template)).Append('\n');
+            // The high-level kit API no longer accepts raw kit.model cells.
+            // RDB list deltas retain every side/style/equipment field instead.
+            int first = nativeModels.Count + modelRows.Count, count = (int)(span >> 16);
+            if (first + count > ushort.MaxValue) throw new InvalidDataException("Uniform model reference exceeds the native range.");
+            string reference = "[" + first + ", " + count + "]";
+            if (existing) changedInfos.Add("{ row = " + originalIndex + ", cells = { modelInfo = " + reference + " } }");
+            else newInfos.Add("[" + FantasyId(id) + ", " + reference + "]");
             for (int j = 0; j < (span >> 16); j++) {
                 int row = models.Row((int)(span & 0xffff) + j);
-                looks.Append("\n  [[kit.model]]\n  type = ").Append(output.Byte(row + models.Field("typeId"))).Append('\n');
-                foreach (var field in primary)
-                    looks.Append("  ").Append(field.Value).Append(" = ").Append(FantasyId(output.UnsignedField(models, row, field.Key))).Append('\n');
-                var cells = models.FieldNames.Where(name => name != "typeId" && !primary.ContainsKey(name))
-                    .Select(name => name + " = " + (name == "shoesModelIdLocked"
-                        ? (output.Byte(row + models.Field(name)) != 0 ? "true" : "false")
-                        : FantasyId(output.UnsignedField(models, row, name))));
-                looks.Append("  cells = { ").Append(string.Join(", ", cells)).Append(" }\n");
+                modelRows.Add("[" + string.Join(", ", models.FieldNames.Select(name => FantasyId(output.UnsignedField(models, row, name)))) + "]");
             }
         }
+        if (modelRows.Count == 0) return false;
+        declarations.Append("\n[[list]]\nname = \"m_UniformModelInfoList\"\nsplice = [{ at = ").Append(nativeModels.Count)
+            .Append(", remove = 0, rows = [\n  ").Append(string.Join(",\n  ", modelRows)).Append("\n] }]\n");
+        declarations.Append("\n[[list]]\nname = \"m_UniformInfoList\"\nsort = true\n");
+        if (changedInfos.Count > 0) declarations.Append("set = [\n  ").Append(string.Join(",\n  ", changedInfos)).Append("\n]\n");
+        if (newInfos.Count > 0) declarations.Append("splice = [{ at = ").Append(nativeInfos.Count).Append(", remove = 0, rows = [\n  ")
+            .Append(string.Join(",\n  ", newInfos)).Append("\n] }]\n");
+        return true;
     }
 
     static void FantasyItems(string data, string modRoot, string modName, bool preserveCharacterData)
@@ -190,12 +196,26 @@ public static partial class UniformMakerExporter
         var native = RawTexture.Read(nativeBytes, path).ToDictionary(texture => texture.Name);
         var textures = RawTexture.Read(bytes, path).Where(texture => !native.TryGetValue(texture.Name, out var original) || !SameTexturePayload(texture, original)).ToArray();
         if (textures.Length > 0) {
-            string atlas = "menu/200_icon/02_icon_item/cm_" + Digest(CharacterMakerExportBatch.NamespacedKey(modName, "uniform-icons")) + ".g4tx";
-            string target = Path.Combine(data, "dx11", atlas);
-            File.WriteAllBytes(target, RawTexture.WriteNativeLayout(nativeBytes, bytes, textures));
-            var redirect = new StringBuilder("type = \"VRFW.Game.SpriteRedirect\"\nschema = 1\n\n[[VRFW.SpriteRedirect]]\nname = \"uniform_icons\"\natlas = \"#/menu/200_icon/02_icon_item/icon_item07.g4tx\"\nown_atlas = ")
-                .Append(FantasyScalar("#/" + atlas)).Append("\nsprites = [").Append(string.Join(", ", textures.Select(texture => FantasyScalar(texture.Name)))).Append("]\n");
-            FantasyWrite(modRoot, "content/sprite_redirects/uniform_icons.toml", redirect);
+            // Merge only the changed icons through the framework image compiler.
+            // Keep the package's existing manifest and the native menu atlas.
+            var images = new StringBuilder("type = \"VRFW.Image\"\nschema = 1\n");
+            string imageDirectory = Path.Combine(modRoot, "content", "images", "uniform_icons");
+            Directory.CreateDirectory(imageDirectory);
+            foreach (var texture in textures) {
+                var size = G4TextureParser.ParseDDS(texture.Dds, texture.Name);
+                var decoded = UniformTextureCodec.Decode(texture.Dds, ".dds", size.Width, size.Height, false);
+                try {
+                    string imageName = texture.Name + ".png";
+                    File.WriteAllBytes(Path.Combine(imageDirectory, imageName), UniformTextureCodec.ToPng(decoded, false));
+                    images.Append("\n[[texture]]\natlas = ").Append(FantasyScalar("#/" + UniformInventoryIcon.RelativePath))
+                        .Append("\nname = ").Append(FantasyScalar(texture.Name))
+                        .Append("\npng = ").Append(FantasyScalar(imageName)).Append('\n');
+                }
+                finally { UniformTextureCodec.Release(decoded); }
+            }
+            FantasyWrite(modRoot, "content/images/uniform_icons/image.toml", images);
+            string oldRedirect = Path.Combine(modRoot, "content", "sprite_redirects", "uniform_icons.toml");
+            if (File.Exists(oldRedirect)) File.Delete(oldRedirect);
         }
         File.Delete(path);
     }
