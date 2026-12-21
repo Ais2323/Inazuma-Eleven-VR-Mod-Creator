@@ -18,7 +18,7 @@ public static partial class UniformMakerExporter
         string exportedPath = Path.Combine(data, "common", "gamedata", "item", Path.GetFileName(nativePath));
         var items = CfgTable.Read(File.ReadAllBytes(File.Exists(exportedPath) ? exportedPath : nativePath), nativePath);
         var fashion = items.Rows.Where(row => row.Name == "ITEM_FASHION_INFO").ToArray();
-        var entries = new StringBuilder("schema = \"VRFW.shop/2\"\n\n[[edit]]\ntarget = \"InazumaFantasy.general_store\"\nif_mod = \"InazumaFantasy\"\n");
+        var entries = new StringBuilder("type = \"VRFW.Shop\"\nschema = 2\n\n[[edit]]\ntarget = \"InazumaFantasy.general_store\"\nif_mod = \"InazumaFantasy\"\n");
         foreach (var uniform in uniforms) {
             CfgTable.Row item;
             if (uniform.isNewUniform) {

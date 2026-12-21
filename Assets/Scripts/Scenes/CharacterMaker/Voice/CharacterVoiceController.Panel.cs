@@ -51,6 +51,7 @@ public partial class CharacterVoiceController
 
     public void OnClickCloseVoiceSetting()
     {
+        CloseVoicePartPanel();
         CleanupEmptyVoiceSkillRows();
         StopVoicePreview();
         voicePanelWasOpen = false;
@@ -59,6 +60,7 @@ public partial class CharacterVoiceController
 
     public void OnClickVoiceType(int type)
     {
+        CloseVoicePartPanel();
         if (voiceTypePanels == null || type < 0 || type >= voiceTypePanels.Length) return;
         CleanupEmptyVoiceSkillRows();
         StopVoicePreview();

@@ -11,10 +11,11 @@ public sealed partial class HissatsuSceneController {
  IEnumerable<EffectAudioPlayback.Span> AudioSpans(){
   var sequence=Sequence;
   if(sequence==null){if(active!=null)yield return new EffectAudioPlayback.Span(NativeAudio(active.Event.Name,0,Mathf.RoundToInt(active.Duration*60),selected?.Resource),0,active.Duration);yield break;}
+  bool authoredShouts=HissatsuAudioExport.HasAuthoredTechniqueShouts(sequence);
   float start=0;foreach(var clip in sequence.clips){
    var doc=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
    if(doc==null||!doc.audioInitialized)doc=NativeAudio(clip.EventFor(active.Event.Name),clip.startFrame,clip.startFrame+Mathf.RoundToInt(clip.Duration*60),selected?.Resource);
-   yield return new EffectAudioPlayback.Span(doc,start,clip.Duration,HissatsuFantasyExporter.TechniqueVoiceCue(settings)??selected?.Resource);start+=clip.Duration;
+   yield return new EffectAudioPlayback.Span(doc,start,clip.Duration,HissatsuFantasyExporter.TechniqueVoiceCue(settings)??selected?.Resource,!authoredShouts||doc.audioEdited);start+=clip.Duration;
   }
  }
  void LateUpdate(){

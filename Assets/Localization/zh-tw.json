@@ -1,5 +1,12 @@
 {
     "Common": {
+        "VoiceTakeParts": "必殺技語音分段（同一段的多個音檔會隨機播放）",
+        "VoiceTakeFull": "完整",
+        "VoiceTakeUpper": "上半段",
+        "VoiceTakeLower": "下半段",
+        "VoiceUploadAudio": "重新上傳音檔",
+        "SelectCustomHissatsu": "選擇自訂必殺技檔案",
+        "CustomHissatsuCategoryMismatch": "請選擇與此語音分頁相同種類的必殺技。",
         "AppTitle": "閃電十一人 勝利之路模組編輯器",
         "dirPlaceholder": "輸入檔案路徑...",
         "browse": "選擇資料夾",

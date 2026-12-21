@@ -6,7 +6,7 @@ namespace G4Composition
 {
     internal sealed partial class CharacterIdentityCatalog
     {
-        internal sealed class SkillOption { internal uint Id; internal string Label, Resource; internal int Category = -1, Affinity; internal bool Aura; }
+        internal sealed class SkillOption { internal uint Id; internal string Label, Resource; internal int Category = -1, Affinity; internal bool Aura; internal CharacterCustomSkillReference Custom; }
         readonly Dictionary<uint, SkillOption> skillMetadata = new();
         readonly Dictionary<string, string> miximaxPrefixes = new();
         internal CfgTable AuraTable { get; private set; }

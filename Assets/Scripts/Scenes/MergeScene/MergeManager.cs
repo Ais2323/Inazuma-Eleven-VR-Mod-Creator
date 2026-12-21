@@ -121,7 +121,8 @@ public class MergeManager : MonoBehaviour
             Directory.CreateDirectory(data);
             bool viola = exportType == ModExportType.Viola;
             string[] characterIds = characters.Length > 0
-                ? CharacterMakerExportBatch.Export(characters, data, modName, writeRegistry: viola)
+                ? CharacterMakerExportBatch.Export(characters, data, modName, writeRegistry: viola,
+                    techniques: moves, techniqueNamespace: exportType == ModExportType.InazumaFantasy ? prefix : null)
                 : Array.Empty<string>();
             if (kits.Length > 0) UniformMakerExporter.Export(kits, data, modName, writeRegistry: viola);
             if (viola) {

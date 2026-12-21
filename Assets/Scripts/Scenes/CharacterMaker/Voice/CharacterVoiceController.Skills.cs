@@ -113,6 +113,7 @@ public partial class CharacterVoiceController
             page = page, root = root, selectSkill = select, skillName = select.GetComponentInChildren<Text>(true),
             audio = new VoiceCategoryRow {
                 category = saved?.category, page = page.page, skillId = saved?.skillId ?? 0, skillResource = saved?.skillResource,
+                customSkill = saved?.customSkill?.IsEmpty == false ? saved.customSkill : null,
                 preview = preview, selectVoiceButton = upload, fileNames = upload.GetComponentInChildren<Text>(true)
             }
         };
@@ -141,22 +142,24 @@ public partial class CharacterVoiceController
                 () => this != null && !row.audio.removed && voicePanel != null && voicePanel.activeInHierarchy && revision == voiceSelectionRevision,
                 option => {
                     if (row.audio.removed || revision != voiceSelectionRevision) return;
-                    string resource = catalog.VoiceCueResource(option), category = "cue:" + resource;
+                    string resource = option.Custom != null ? option.Resource : catalog.VoiceCueResource(option), category = "cue:" + resource;
                     if (skillVoiceRows.Any(r => r != row && !r.audio.removed && r.audio.category == category))
                     { AppLog.Warning("Voice skill already selected: " + option.Label, this); return; }
                     var previous = nowCharacterData.voiceOverrides?.Find(v => v.category == row.audio.category);
                     if (previous != null) nowCharacterData.voiceOverrides.Remove(previous);
                     row.audio.category = category; row.audio.skillId = option.Id; row.audio.skillResource = option.Resource;
+                    row.audio.customSkill = option.Custom;
                     row.audio.inherited = sourceVoiceEntries.TryGetValue(category, out var native);
                     if (nowCharacterData.voiceOverrides?.Any(v => v.category == category && v.muted) == true) row.audio.inherited = false;
                     row.audio.sourceCueNames = native?.CueNames;
                     if (previous?.files?.Count > 0)
                     {
                         previous.category = category; previous.skillId = option.Id; previous.skillResource = option.Resource; previous.page = row.page.page;
+                        previous.customSkill = option.Custom;
                         nowCharacterData.voiceOverrides.Add(previous);
                     }
                     StopVoicePreview(); RefreshSkillVoiceRow(row); RefreshVoiceFileLabels();
-                });
+                }, row.page.page >= 1 && row.page.page <= 4 ? row.page.page - 1 : -1);
         }
         catch (Exception error) { AppLog.Warning("Voice skill selection: " + error.Message, this); }
     }
@@ -166,7 +169,8 @@ public partial class CharacterVoiceController
         bool selected = !string.IsNullOrEmpty(row.audio.category);
         row.audio.preview.interactable = selected; row.audio.selectVoiceButton.interactable = selected;
         var option = selected ? CharacterIdentityCatalog.Get().SkillOptions(VoiceLocale()).FirstOrDefault(o => o.Id == row.audio.skillId) : null;
-        if (row.skillName != null) row.skillName.text = option?.Label ?? row.audio.skillResource ?? LocalizationManager.GetText("SkillNone");
+        if (row.skillName != null) row.skillName.text = row.audio.customSkill != null ? row.audio.customSkill.Label(VoiceLocale()) + " *" :
+            option?.Label ?? row.audio.skillResource ?? LocalizationManager.GetText("SkillNone");
     }
 
     void RemoveVoiceSkillRow(SkillVoiceRow row, bool removeSetting)

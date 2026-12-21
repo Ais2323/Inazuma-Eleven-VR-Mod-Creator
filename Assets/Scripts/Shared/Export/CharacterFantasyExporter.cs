@@ -39,11 +39,14 @@ internal static class CharacterFantasyExporter
         string paramPath = Find(data, "character", "chara_param_");
         var bases = Read(basePath); var models = Read(modelPath); var parameters = Read(paramPath);
         var nativeBase = Native(data, basePath); var nativeModels = Native(data, modelPath); var nativeParams = Native(data, paramPath);
+        var voiceBanks = FantasyVoiceBanks(data);
         var languageTables = new Dictionary<string, CfgTable>(StringComparer.OrdinalIgnoreCase);
-        var text = new StringBuilder("schema = \"VRFW.character/2\"\ndefault_lang = \"en\"\n");
+        var text = new StringBuilder("type = \"VRFW.Character\"\nschema = 2\ndefault_lang = \"en\"\n");
         for (int i = 0; i < documents.Length; i++) {
             var doc = documents[i];
             var row = Rows(bases, "CHARA_BASE_INFO").Single(r => r.Text(1) == resolvedIds[i]);
+            if (voiceBanks.TryGetValue(row.UInt(9), out string voiceSource))
+                row.Values[9] = unchecked((long)(int)G4Runtime.G4TextureParser.Crc32Utf8(FantasyVoiceName(voiceSource)));
             var original = Rows(nativeBase, "CHARA_BASE_INFO").Single(r => r.Text(1) == doc.TemplateId);
             var model = Rows(models, "CHARA_MODEL_INFO").Single(r => r.UInt(0) == row.UInt(6));
             var originalModel = Rows(nativeModels, "CHARA_MODEL_INFO").Single(r => r.UInt(0) == original.UInt(6));
@@ -127,7 +130,7 @@ internal static class CharacterFantasyExporter
         // A mode-change aura links to itself, with no ordinary SKILL_INFO row.
         // Fantasy's type/element picker otherwise rejects it before displaying
         // the row, just like its own wmc_evt carriers without filter_pass.
-        Write(root, "content/transforms/character_mode_changes.toml", new StringBuilder("schema = \"VRFW.transform/2\"\n\n[ability_list]\nfilter_pass = [")
+        Write(root, "content/transforms/character_mode_changes.toml", new StringBuilder("type = \"VRFW.Transform\"\nschema = 2\n\n[ability_list]\nfilter_pass = [")
             .Append(string.Join(", ", modes.Select(Id))).Append("]\n"));
         // Character Reforged removes auras from ordinary technique slots.
         // Publish the mode through its public per-card Mix defaults as well,
@@ -317,7 +320,7 @@ end
             Directory.CreateDirectory(destination);
             foreach (string file in Directory.GetFiles(source)) File.Move(file, Path.Combine(destination, Path.GetFileName(file)));
         }
-        Write(root, "content/models/characters/" + id + ".toml", new StringBuilder("schema = \"VRFW.model/1\"\nformat = \"native\"\ngame_path = ").Append(Q(relative)).Append('\n'));
+        Write(root, "content/models/characters/" + id + ".toml", new StringBuilder("type = \"VRFW.Model\"\nschema = 1\nformat = \"native\"\ngame_path = ").Append(Q(relative)).Append('\n'));
     }
 
     // Keep the generated text IDs (also used by custom transformations) and emit
@@ -340,7 +343,7 @@ end
                 }
             }
             if (changes.Count > 0) {
-                var text = new StringBuilder("schema = \"VRFW.text/2\"\ntable = ").Append(Q(group.Key.Replace(".cfg.bin", ""))).Append('\n');
+                var text = new StringBuilder("type = \"VRFW.Game.Text\"\nschema = 2\ntable = ").Append(Q(group.Key.Replace(".cfg.bin", ""))).Append('\n');
                 foreach (var change in changes.Values) {
                     text.Append("\n[[row]]\nid = ").Append(Id(change.Id)).Append("\nkind = ").Append(Q(change.Kind)).Append('\n');
                     foreach (var language in change.Locales) text.Append(language.Key).Append(" = ").Append(Q(language.Value)).Append('\n');
@@ -355,7 +358,7 @@ end
     static void WriteShop(string data, string root)
     {
         string path = Find(data, "shop", "shop_config_"); var output = Read(path); var native = Native(data, path);
-        var text = new StringBuilder("schema = \"VRFW.base_table/1\"\n");
+        var text = new StringBuilder("type = \"VRFW.Game.Table\"\nschema = 1\n");
         var nativeShops = Rows(native, "SHOP_INFO");
         foreach (var shop in Rows(output, "SHOP_INFO")) {
             int shopIndex = Array.FindIndex(nativeShops, r => r.UInt(0) == shop.UInt(0));
@@ -396,21 +399,21 @@ end
             var native = new AvatarRecipeParser.Rdbnp(File.ReadAllBytes(Path.Combine(DumpDataManager.CommonPath, "gamedata", "character", Path.GetFileName(path))), path);
             var list = output.GetList("m_generalBattleVoice"); var original = native.GetList("m_generalBattleVoice");
             var ids = new HashSet<uint>(Enumerable.Range(0, original.Count).Select(i => native.U32(original.Row(i) + original.Field("voiceId"))));
-            var text = new StringBuilder("schema = \"VRFW.base_table/1\"\n\n[[keyed]]\ntable = \"character/general_battle_voice\"\n");
+            var text = new StringBuilder("type = \"VRFW.Game.Table\"\nschema = 1\n\n[[keyed]]\ntable = \"character/general_battle_voice\"\n");
             for (int i = 0; i < list.Count; i++) {
                 int row = list.Row(i); uint id = output.U32(row + list.Field("voiceId")); if (ids.Contains(id)) continue;
                 string bank = output.String(row + list.Field("voiceIdString"));
                 banks.Add(bank);
-                text.Append("\n[[keyed.add]]\nkey = ").Append(Id(id)).Append("\ncells = { voice_id_string = ").Append(Q(bank)).Append(" }\n");
+                string voice = FantasyVoiceName(bank);
+                text.Append("\n[[keyed.add]]\nkey = ").Append(Id(G4Runtime.G4TextureParser.Crc32Utf8(voice))).Append("\ncells = { voice_id_string = ").Append(Q(voice)).Append(" }\n");
             }
             Write(root, "content/base_tables/gamedata/character/general_battle_voice.toml", text); File.Delete(path);
         }
         if (banks.Count == 0) return;
-        // Unlike the retail CPK registry, the generic character-voice table does
-        // not register new cue sheets with Fantasy's audio engine. Mark these
-        // as localized voice banks so CRI opens sound_asset/<language>/<bank>,
-        // rather than trying to open a nonlocalized ACB at sound_asset/<bank>.
-        var sounds = new StringBuilder("schema = \"VRFW.sound/1\"\n");
+        // The bank was authored with a native c######## name and matching cue
+        // prefixes. Register that bank directly; from= only sees the framework's
+        // indexed source voices, not the new loose bank supplied by this mod.
+        var sounds = new StringBuilder("type = \"VRFW.Sound\"\nschema = 2\n");
         foreach (string bank in banks) {
             bool found = false;
             foreach (string language in new[] { "ja", "en" }) {
@@ -426,6 +429,33 @@ end
             sounds.Append("\n[[bank]]\nname = ").Append(Q(bank)).Append("\nvoice = true\n");
         }
         Write(root, "content/sounds/character_voices.toml", sounds);
+    }
+
+    internal static string FantasyVoiceName(string source) => System.Text.RegularExpressions.Regex.IsMatch(source, @"^c\d{8}$") ? source :
+        "c" + (90000000 + G4Runtime.G4TextureParser.Crc32Utf8("CharacterMakerVoice:" + source) % 9000000)
+        .ToString("D8", CultureInfo.InvariantCulture);
+
+    static Dictionary<uint, string> FantasyVoiceBanks(string data)
+    {
+        var result = new Dictionary<uint, string>();
+        var targets = new Dictionary<uint, string>();
+        foreach (string path in Directory.GetFiles(Path.Combine(data, "common/gamedata/character"), "general_battle_voice_*.cfg.bin")) {
+            var output = new AvatarRecipeParser.Rdbnp(File.ReadAllBytes(path), path);
+            var native = new AvatarRecipeParser.Rdbnp(File.ReadAllBytes(Path.Combine(DumpDataManager.CommonPath, "gamedata/character", Path.GetFileName(path))), path);
+            var list = output.GetList("m_generalBattleVoice"); var original = native.GetList("m_generalBattleVoice");
+            var ids = new HashSet<uint>(Enumerable.Range(0, original.Count).Select(i => native.U32(original.Row(i) + original.Field("voiceId"))));
+            for (int i = 0; i < list.Count; i++) {
+                int row = list.Row(i); uint id = output.U32(row + list.Field("voiceId")); if (ids.Contains(id)) continue;
+                string source = output.String(row + list.Field("voiceIdString"));
+                uint target = G4Runtime.G4TextureParser.Crc32Utf8(FantasyVoiceName(source));
+                if (ids.Contains(target) || targets.TryGetValue(target, out var previous) && previous != source ||
+                    File.Exists(Path.Combine(DumpDataManager.CommonPath, "sound_asset/ja", FantasyVoiceName(source) + ".acb")) ||
+                    File.Exists(Path.Combine(DumpDataManager.CommonPath, "sound_asset/en", FantasyVoiceName(source) + ".acb")))
+                    throw new InvalidDataException("Fantasy character voice ID collision: " + source);
+                targets[target] = source; result[id] = source;
+            }
+        }
+        return result;
     }
 
     // The retail export is plaintext: Viola encrypts audio while packing the
@@ -480,7 +510,7 @@ end
         }
         string relative = "content/base_tables/gamedata/" + folder + "/" + prefix.TrimEnd('_') + ".toml";
         string existing = Path.Combine(root, relative);
-        var text = new StringBuilder(File.Exists(existing) ? File.ReadAllText(existing) : "schema = \"VRFW.base_table/1\"\n");
+        var text = new StringBuilder(File.Exists(existing) ? File.ReadAllText(existing) : "type = \"VRFW.Game.Table\"\nschema = 1\n");
         if (declarations.Count > 0) {
             text.Append("\n[[keyed]]\ntable = ").Append(Q(tableName)).Append('\n');
             foreach (string declaration in declarations.Values) text.Append(declaration);
@@ -494,7 +524,7 @@ end
         string directory = Path.Combine(data, "common", "gamedata", "skill"); if (!Directory.Exists(directory)) return;
         foreach (string path in Directory.GetFiles(directory, "aura_skill_config*.cfg.bin")) {
             var output = Read(path); var native = Native(data, path); var originals = Rows(native, "AURA_CMD_INFO").ToDictionary(r => r.UInt(0));
-            var text = new StringBuilder("schema = \"VRFW.technique/3\"\n");
+            var text = new StringBuilder("type = \"VRFW.Hissatsu\"\nschema = 3\n");
             foreach (var row in Rows(output, "AURA_CMD_INFO")) {
                 originals.TryGetValue(row.UInt(0), out var old);
                 var companions = output.Rows.Skip(output.Rows.IndexOf(row) + 1).TakeWhile(r => r.Name.StartsWith("AURA_CMD_INFO_REF_", StringComparison.Ordinal)).ToArray();

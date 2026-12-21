@@ -32,8 +32,8 @@ internal static class EffectAudioSamples {
 // Explicit playback only: export/static pose evaluation must never emit sound.
 internal sealed class EffectAudioPlayback:IDisposable {
  internal readonly struct Span {
-  internal readonly MotionMakerDocument doc;internal readonly float start,duration;internal readonly string technique;
-  internal Span(MotionMakerDocument doc,float start,float duration,string technique=null){this.doc=doc;this.start=start;this.duration=duration;this.technique=technique;}
+  internal readonly MotionMakerDocument doc;internal readonly float start,duration;internal readonly string technique;internal readonly bool includeTechniqueShouts;
+  internal Span(MotionMakerDocument doc,float start,float duration,string technique=null,bool includeTechniqueShouts=true){this.doc=doc;this.start=start;this.duration=duration;this.technique=technique;this.includeTechniqueShouts=includeTechniqueShouts;}
  }
  readonly GameObject owner;readonly List<(AudioSource source,AudioClip clip)> active=new();
  readonly Dictionary<string,VoicePreviewAudio.Result> cache=new();readonly HashSet<string> missing=new();
@@ -43,6 +43,7 @@ internal sealed class EffectAudioPlayback:IDisposable {
  internal static IEnumerable<MotionKey> Due(MotionTrack events,float from,float to){int first=(int)Math.Floor(from+.00001),last=(int)Math.Floor(to+.00001);return events.keys.Where(k=>k.frame>first&&k.frame<=last);}
  internal IEnumerator Prepare(IEnumerable<Span> spans,Func<bool> cancelled){
   foreach(var span in spans)foreach(var layer in span.doc.audio.Where(a=>a.enabled)){
+   if(!span.includeTechniqueShouts&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
    var speakers=layer.shout?EffectAudioCatalog.Speakers(layer,span.doc):new[]{-1};
    foreach(int seat in speakers){
     if(cancelled())yield break;string bank=null,cue=layer.shout?EffectAudioCatalog.VoiceCue(layer,span.doc,span.technique):layer.cue;
@@ -60,7 +61,7 @@ internal sealed class EffectAudioPlayback:IDisposable {
   bool start=!wasPlaying||seconds<previous;float from=start?seconds-.0001f:previous;wasPlaying=true;previous=seconds;
   var timeline=spans.ToArray();float end=timeline.Select(s=>s.start+s.duration).DefaultIfEmpty(seconds).Max();
   foreach(var span in timeline){if(span.doc==null)continue;foreach(var layer in span.doc.audio??new List<EffectAudioLayer>()){
-   if(!layer.enabled)continue;
+   if(!layer.enabled||!span.includeTechniqueShouts&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
    foreach(var key in Due(layer.events,(from-span.start)*60,(seconds-span.start)*60)){float at=span.start+key.frame/60f;if(key.frame>span.doc.lengthFrames||key.frame/60f>=span.duration)continue;
     PlayCast(layer,span.doc,Math.Max(0,seconds-at),Math.Max(0,(layer.shout?end:span.start+span.duration)-seconds),span.technique);
    }

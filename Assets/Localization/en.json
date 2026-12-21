@@ -1,5 +1,12 @@
 {
     "Common": {
+        "VoiceTakeParts": "Technique voice recordings — multiple files with the same part play randomly",
+        "VoiceTakeFull": "Full",
+        "VoiceTakeUpper": "First part",
+        "VoiceTakeLower": "Second part",
+        "VoiceUploadAudio": "Replace audio files",
+        "SelectCustomHissatsu": "Select Custom Technique File",
+        "CustomHissatsuCategoryMismatch": "Choose a technique of the same type as this voice page.",
         "AppTitle": "Inazuma Eleven VR Mod Creator",
         "dirPlaceholder": "Enter File Path...",
         "browse": "Browse",

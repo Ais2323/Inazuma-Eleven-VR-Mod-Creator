@@ -32,6 +32,33 @@ public sealed class CharacterTechniqueSettings
     public uint[] skills, originalSkills;
     public int[] levels, originalLevels;
     public List<CharacterSkillTransformation> transformations = new();
+    public List<CharacterCustomSkillSlot> customSkills = new();
+}
+
+[Serializable]
+public sealed class CharacterCustomSkillSlot
+{
+    public int slot;
+    public CharacterCustomSkillReference skill;
+}
+
+// A lightweight dependency, like a transformation character reference. The
+// HissatsuMaker document itself is selected separately in the packaging screen.
+[Serializable]
+public sealed class CharacterCustomSkillReference
+{
+    public bool isNew;
+    public string newKey, sourceResource, fileName;
+    public uint sourceSkillId;
+    public int category, affinity;
+    public List<CharacterModeName> names = new();
+    // JsonUtility serializes null inline classes as default-valued objects.
+    // This is an absent optional voice binding, not a broken dependency.
+    public bool IsEmpty => !isNew && sourceSkillId == 0 && category == 0 && affinity == 0 &&
+        string.IsNullOrEmpty(newKey) && string.IsNullOrEmpty(sourceResource) && string.IsNullOrEmpty(fileName) &&
+        (names == null || names.Count == 0);
+    public string Label(string locale) => names?.Find(n => n.locale == locale && !string.IsNullOrWhiteSpace(n.name))?.name
+        ?? names?.Find(n => !string.IsNullOrWhiteSpace(n.name))?.name ?? fileName ?? sourceResource;
 }
 
 [Serializable]

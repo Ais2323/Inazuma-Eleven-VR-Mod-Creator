@@ -32,7 +32,7 @@ public static class CharacterVoiceExporter
         }
     }
     // Register a new generic voice; neither the source character nor its sound bank is overwritten.
-    internal static bool Write(IList<CharacterMakerDocument> documents, CharacterCatalog catalog, string stage, string destination, string modNamespace)
+    internal static bool Write(IList<CharacterMakerDocument> documents, CharacterCatalog catalog, string stage, string destination, string modNamespace, bool framework = false)
     {
         var custom = documents.Where(d => d.voiceOverrides != null && d.voiceOverrides.Any(e => e.muted || e.files != null && e.files.Count > 0)).ToArray();
         if (custom.Length == 0) return false;
@@ -44,10 +44,12 @@ public static class CharacterVoiceExporter
         byte[] registry = File.ReadAllBytes(File.Exists(existing) ? existing : sourceRegistry);
         foreach (var document in custom)
         {
+            var bankEdits = CharacterVoiceParts.ForBank(document.voiceOverrides);
             if (document.voiceOverrides.GroupBy(e => e.category).Any(g => g.Count() > 1)) throw new InvalidDataException("Duplicate custom voice categories.");
             string key = CharacterMakerExportBatch.NamespacedKey(modNamespace, document.targetId + "/voice");
             string name;
             using (var hash = SHA256.Create()) name = "cmv" + BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(key))).Replace("-", "").Substring(0, 24).ToLowerInvariant();
+            if (framework) name = CharacterFantasyExporter.FantasyVoiceName(name);
             uint id = G4TextureParser.Crc32Utf8(name);
             if (catalog.Base.Rows.Any(r => r.Name == "CHARA_BASE_INFO" && r.UInt(0) == id)) throw new InvalidDataException("Custom voice ID collides with a character.");
             registry = Register(registry, id, name);
@@ -58,7 +60,7 @@ public static class CharacterVoiceExporter
             {
                 string acb = Path.Combine(catalog.Common, "sound_asset", language, Path.GetFileNameWithoutExtension(source) + ".acb");
                 if (!File.Exists(acb)) continue;
-                var built = CustomVoiceBank.Build(acb, name, document.voiceOverrides, knownSuffixes);
+                var built = CustomVoiceBank.Build(acb, name, bankEdits, knownSuffixes);
                 string folder = Path.Combine(stage, "common", "sound_asset", language); Directory.CreateDirectory(folder);
                 File.WriteAllBytes(Path.Combine(folder, name + ".acb"), built.Acb);
                 File.WriteAllBytes(Path.Combine(folder, name + ".awb"), built.Awb);

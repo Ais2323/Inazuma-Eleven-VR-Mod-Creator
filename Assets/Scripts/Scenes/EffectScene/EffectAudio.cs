@@ -72,7 +72,12 @@ internal static class EffectAudioCatalog {
  internal static string VoiceBase(string cue)=>VoicePart(cue)>0?cue.Substring(0,cue.Length-5):cue;
  internal static string VoiceCue(EffectAudioLayer layer,MotionMakerDocument doc,string current=null){
   string cue=!string.IsNullOrEmpty(layer.cue)?layer.cue:layer.characterShout?"sp050":current??doc.audioTechnique??doc.sourceResource;
-  return layer.shout&&!layer.characterShout&&layer.techniquePart>0&&!string.IsNullOrEmpty(cue)?VoiceBase(cue)+"_sp_"+(layer.techniquePart-1):cue;
+  if(!layer.shout||layer.characterShout)return cue;
+  int part=layer.techniquePart>0?layer.techniquePart:VoicePart(cue);
+  string target=current??doc.audioTechnique;
+  if(!string.IsNullOrEmpty(target)&&(string.IsNullOrEmpty(layer.cue)||VoiceBase(cue)==VoiceBase(doc.sourceResource)||VoiceBase(cue)==VoiceBase(doc.audioTechnique)||
+   string.IsNullOrEmpty(doc.sourceResource)&&string.IsNullOrEmpty(doc.audioTechnique)))cue=target;
+  return part>0&&!string.IsNullOrEmpty(cue)?VoiceBase(cue)+"_sp_"+(part-1):cue;
  }
  internal static void RemapSpeakers(MotionMakerDocument previous,MotionMakerDocument next){
   var oldCast=MotionCast.Characters(previous);var newCast=MotionCast.Characters(next);

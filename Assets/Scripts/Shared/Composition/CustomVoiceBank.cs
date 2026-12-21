@@ -42,7 +42,9 @@ namespace G4Composition
             foreach (var edit in edits.Where(e => e.muted || e.files != null && e.files.Count > 0))
             {
                 string[] selected = NormalVoiceCategories.Cues(edit.category);
-                var affected = names.Where(r => NormalVoiceCategories.Matches(edit.category, Suffix((string)r["CueName"]))).ToList();
+                bool MatchesEdit(string suffix) => NormalVoiceCategories.Matches(edit.category, suffix) &&
+                    (!edit.exactCue || CharacterVoiceParts.CuePart(suffix) == CharacterVoiceParts.CuePart(selected[0]));
+                var affected = names.Where(r => MatchesEdit(Suffix((string)r["CueName"]))).ToList();
                 if (edit.muted && affected.Count == 0) continue;
                 var files = edit.muted ? new List<CharacterVoiceFile> { new CharacterVoiceFile {
                     hcaBase64 = Convert.ToBase64String(silence ??= VoiceAudioEncoding.Encode(new float[48], 48000, 1))
@@ -51,7 +53,7 @@ namespace G4Composition
                 // Give it its own Cue rather than requiring an existing recording.
                 bool canCreate = edit.category.StartsWith("cue:", StringComparison.Ordinal) || edit.category == "armed" || edit.category == "wmm" || edit.category == "wmt";
                 var required = selected.Concat(edit.category.StartsWith("cue:", StringComparison.Ordinal) ?
-                    (knownSuffixes ?? Array.Empty<string>()).Where(s => NormalVoiceCategories.Matches(edit.category, s)) : Array.Empty<string>()).Distinct();
+                    (knownSuffixes ?? Array.Empty<string>()).Where(MatchesEdit) : Array.Empty<string>()).Distinct();
                 foreach (string suffix in canCreate ? required : Array.Empty<string>())
                 {
                     if (names.Any(r => Suffix((string)r["CueName"]) == suffix)) continue;

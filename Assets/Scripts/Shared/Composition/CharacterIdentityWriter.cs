@@ -11,8 +11,10 @@ namespace G4Composition
         readonly CfgTable bases;
         readonly Dictionary<string, CfgTable> tables = new(StringComparer.OrdinalIgnoreCase);
         readonly HashSet<string> dirty = new(StringComparer.OrdinalIgnoreCase);
-        internal CharacterIdentityWriter(CfgTable bases, IEnumerable<CfgTable> initialTables = null) {
+        readonly HashSet<uint> packageSkills;
+        internal CharacterIdentityWriter(CfgTable bases, IEnumerable<CfgTable> initialTables = null, IEnumerable<uint> packageSkills = null) {
             this.bases = bases;
+            this.packageSkills = new HashSet<uint>(packageSkills ?? Array.Empty<uint>());
             if (initialTables != null) foreach (var table in initialTables) tables[table.Source] = table;
         }
         CfgTable Table(string path)
@@ -86,7 +88,7 @@ namespace G4Composition
                 for (int i = 0; i < 9; i++) {
                     bool skillChanged = variant.skills[i] != variant.originalSkills[i], levelChanged = variant.levels[i] != variant.originalLevels[i];
                     if (!skillChanged && !levelChanged) continue;
-                    if (skillChanged && variant.skills[i] != 0 && !catalog.SkillIds.ContainsKey(variant.skills[i]) ||
+                    if (skillChanged && variant.skills[i] != 0 && !catalog.SkillIds.ContainsKey(variant.skills[i]) && !packageSkills.Contains(variant.skills[i]) ||
                         variant.levels[i] < 0 || variant.levels[i] > 99)
                         throw new InvalidDataException(targetId + ": invalid skill or unlock level in slot " + (i + 1));
                     if (skillChanged) Set(row, 11 + i * 2, variant.skills[i]);

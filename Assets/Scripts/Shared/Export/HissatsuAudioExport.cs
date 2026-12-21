@@ -17,6 +17,10 @@ internal static class HissatsuAudioExport {
  internal static string SourceEvent(string eventId){if(!System.Text.RegularExpressions.Regex.IsMatch(eventId??"",@"^ev\d+_\d+$"))throw new InvalidDataException("Invalid private audio event.");return eventId+"_9";}
  sealed class Job {internal EffectAudioLayer layer;internal string bank,cue;internal float time,limit;}
  internal static bool Edited(HissatsuClipSequence sequence)=>sequence.clips.Any(c=>(c.hasEffects?c.effects.motion:c.IsAuthored?c.authoredMotion:null)?.audioEdited==true);
+ internal static bool HasAuthoredTechniqueShouts(HissatsuClipSequence sequence)=>sequence.clips.Any(c=>{
+  var doc=c.hasEffects?c.effects.motion:c.IsAuthored?c.authoredMotion:null;
+  return doc?.audioInitialized==true&&doc.audioEdited&&doc.audio?.Any(a=>a!=null&&a.shout&&!a.characterShout&&!EffectAudioCatalog.IsCharacterVoice(a.cue))==true;
+ });
  static string Q(string s)=>"\""+(s??"").Replace("\\","\\\\").Replace("\"","\\\"")+"\"";
  internal static int VoiceLead(string baseEvent){
   string path=Path.Combine(DumpDataManager.CommonPath,"event_cfg","snd",baseEvent+"_snd.cfg.bin");var sounds=new List<(int frame,uint code,string name)>();int frame=0;uint code=0;
@@ -32,10 +36,12 @@ internal static class HissatsuAudioExport {
  }
  internal static IEnumerator Build(string root,string token,string eventId,string baseEvent,HissatsuClipSequence sequence,StringBuilder declarations,StringBuilder scripts,string techniqueCue=null,StringBuilder voiceOutput=null){
   var jobs=new List<Job>();var voices=new List<(int frame,int seat,string cue)>();float start=0;
+  bool authoredShouts=HasAuthoredTechniqueShouts(sequence);
   foreach(var clip in sequence.clips){
    var doc=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
    if(doc?.audioInitialized!=true){doc=MotionMakerDocument.New();doc.sourceEvent=clip.EventFor(baseEvent);doc.sourceResource=clip.sourceResource;doc.sourceStart=clip.startFrame;doc.sourceEnd=clip.startFrame+(int)Math.Round(clip.Duration*60);doc.lengthFrames=doc.sourceEnd-doc.sourceStart;EffectAudioCatalog.Initialize(doc);}
    foreach(var layer in doc.audio.Where(a=>a.enabled))foreach(var key in layer.events.keys.Where(k=>k.frame>=0&&k.frame<clip.Duration*60)){
+    if(authoredShouts&&!doc.audioEdited&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
     if(layer.shout){string cue=EffectAudioCatalog.VoiceCue(layer,doc,techniqueCue);if(!string.IsNullOrEmpty(cue)){foreach(int seat in EffectAudioCatalog.Speakers(layer,doc))voices.Add(((int)Math.Round(start*60)+key.frame,seat,cue));}}
     else jobs.Add(new Job{layer=layer,bank=EffectAudioCatalog.BankPath(layer.bank),cue=layer.cue,time=start+key.frame/60f,limit=clip.Duration-key.frame/60f});
    }start+=clip.Duration;

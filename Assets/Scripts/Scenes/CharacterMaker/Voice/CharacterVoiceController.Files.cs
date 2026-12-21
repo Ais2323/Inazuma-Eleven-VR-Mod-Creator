@@ -17,6 +17,7 @@ public sealed class VoiceCategoryRow
     public int page;
     public uint skillId;
     public string skillResource;
+    public CharacterCustomSkillReference customSkill;
     [NonSerialized] public bool removed;
     [NonSerialized] public bool inherited;
     [NonSerialized] public string[] sourceCueNames;
@@ -29,7 +30,13 @@ public partial class CharacterVoiceController
     bool importingVoice;
     int voiceSelectionRevision;
 
-    Task SelectVoiceFilesAsync(VoiceCategoryRow row) => Loading.TrackTask(() => SelectVoiceFilesAsyncCore(row), "LoadingAudio");
+    Task SelectVoiceFilesAsync(VoiceCategoryRow row)
+    {
+        if (row.page >= 1 && row.page <= 4 && nowCharacterData.voiceOverrides?.Find(v => v.category == row.category)?.files?.Count > 0) {
+            OpenVoicePartPanel(row); return Task.CompletedTask;
+        }
+        return Loading.TrackTask(() => SelectVoiceFilesAsyncCore(row), "LoadingAudio");
+    }
 
     async Task SelectVoiceFilesAsyncCore(VoiceCategoryRow row)
     {
@@ -81,13 +88,17 @@ public partial class CharacterVoiceController
                         hca = await Task.Run(() => VoiceAudioEncoding.Encode(samples, rate, channels));
                     }
                 }
-                files.Add(new CharacterVoiceFile { fileName = Path.GetFileName(path), hcaBase64 = Convert.ToBase64String(hca) });
+                string fileName = Path.GetFileName(path);
+                int part = data.voiceOverrides?.Find(v => v.category == category)?.files?.Find(f =>
+                    string.Equals(f.fileName, fileName, StringComparison.OrdinalIgnoreCase))?.techniquePart ?? 0;
+                files.Add(new CharacterVoiceFile { fileName = fileName, hcaBase64 = Convert.ToBase64String(hca), techniquePart = part });
             }
             if (this == null || manager == null || row.removed || row.category != category || !ReferenceEquals(data, nowCharacterData) || revision != voiceSelectionRevision) return;
             data.voiceOverrides ??= new List<CharacterVoiceOverride>();
             data.voiceOverrides.RemoveAll(v => v.category == row.category);
-            data.voiceOverrides.Add(new CharacterVoiceOverride { category = row.category, page = row.page, skillId = row.skillId, skillResource = row.skillResource, files = files });
+            data.voiceOverrides.Add(new CharacterVoiceOverride { category = row.category, page = row.page, skillId = row.skillId, skillResource = row.skillResource, customSkill = row.customSkill, files = files });
             StopVoicePreview(); RefreshVoiceFileLabels();
+            if (row.page >= 1 && row.page <= 4) OpenVoicePartPanel(row);
         }
         catch (Exception exception)
         {
@@ -106,7 +117,8 @@ public partial class CharacterVoiceController
         foreach (var row in AllVoiceRows())
         {
             var selected = nowCharacterData.voiceOverrides?.Find(v => v.category == row.category);
-            if (row.fileNames != null) row.fileNames.text = selected?.files?.Count > 0 ? string.Join(",", selected.files.Select(f => f.fileName)) :
+            if (row.fileNames != null) row.fileNames.text = selected?.files?.Count > 0 ? string.Join(",", selected.files.Select(f => f.fileName +
+                (row.page >= 1 && row.page <= 4 ? " [" + VoicePartLabel(f.techniquePart) + "]" : ""))) :
                 string.Join(",", row.sourceCueNames ?? Array.Empty<string>());
         }
     }

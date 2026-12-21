@@ -150,5 +150,5 @@ public partial class CharacterVoiceController
         if (voicePanelWasOpen && voicePanel != null && !voicePanel.activeInHierarchy)
         { StopVoicePreview(); CleanupEmptyVoiceSkillRows(); voicePanelWasOpen = false; }
     }
-    void OnDisable() => StopVoicePreview();
+    void OnDisable() { CloseVoicePartPanel(); StopVoicePreview(); }
 }

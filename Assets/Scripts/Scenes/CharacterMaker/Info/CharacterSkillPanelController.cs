@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // Uses the scene-authored SkillPanel, including its fixed page of item buttons.
-public sealed class CharacterSkillPanelController : MonoBehaviour
+public sealed partial class CharacterSkillPanelController : MonoBehaviour
 {
     public Transform categoryParent, itemsParent;
     public GameObject selectItems, specifyItem;
@@ -90,18 +90,18 @@ public sealed class CharacterSkillPanelController : MonoBehaviour
     internal void Open(CharacterIdentityCatalog source, string locale, CharacterTechniqueSettings target, int index, Func<bool> current, Action onChanged)
     {
         if (source == null || target?.skills?.Length != 9 || index < 0 || index >= 9) return;
-        Initialize(); voiceChosen = null; voiceChoices = null; catalog = source; this.locale = locale; modeLocale = locale; choices = catalog.SkillOptions(locale); technique = target; slot = index;
+        Initialize(); voiceCustomCategory = -1; voiceChosen = null; voiceChoices = null; catalog = source; this.locale = locale; modeLocale = locale; choices = catalog.SkillOptions(locale); technique = target; slot = index;
         isCurrent = current; changed = onChanged; gameObject.SetActive(true);
-        int initial = choices.FirstOrDefault(c => c.Id == target.skills[index])?.Category ?? 0;
+        int initial = target.customSkills?.Find(s => s.slot == index)?.skill?.category ?? choices.FirstOrDefault(c => c.Id == target.skills[index])?.Category ?? 0;
         // Opening the selector never changes a saved skill, including the single kizuna entry.
         ShowCategory(initial < 0 ? 0 : initial);
     }
 
     internal void OpenVoiceSelection(CharacterIdentityCatalog source, string locale, IEnumerable<CharacterIdentityCatalog.SkillOption> options,
-        Func<bool> current, Action<CharacterIdentityCatalog.SkillOption> selected)
+        Func<bool> current, Action<CharacterIdentityCatalog.SkillOption> selected, int customCategory = -1)
     {
         Initialize(); modeTranslation?.Cancel(); catalog = source; this.locale = locale;
-        voiceChoices = options.ToList(); voiceChosen = selected; technique = null; draft = null;
+        voiceCustomCategory = customCategory; voiceChoices = options.ToList(); voiceChosen = selected; technique = null; draft = null;
         isCurrent = current; changed = null; selection = Selection.Existing; page = 0;
         gameObject.SetActive(true); transform.SetAsLastSibling();
         categoryParent.gameObject.SetActive(false); specifyItem.SetActive(false); selectItems.SetActive(true);
@@ -154,6 +154,7 @@ public sealed class CharacterSkillPanelController : MonoBehaviour
     static string ModeLocale(string value) => value == "jp" ? "ja" : value == "zhcn" ? "zh_hans" : value == "zhtw" ? "zh_hant" : value;
     void RefreshItems()
     {
+        RefreshCustomFileButton();
         string search = searchInput.text.Trim();
         IEnumerable<CharacterIdentityCatalog.SkillOption> values = voiceChosen != null ? voiceChoices : choices.Where(c => c.Category == category);
         if (selection == Selection.Bind) values = choices.Where(c => c.Category == bindCategory);
@@ -170,6 +171,7 @@ public sealed class CharacterSkillPanelController : MonoBehaviour
             button.gameObject.SetActive(valid); if (!valid) continue;
             var option = filtered[at]; button.GetComponentInChildren<Text>(true).text = option.Label;
             button.interactable = voiceChosen != null || selection == Selection.Bind || option.Id != technique.skills[slot] ||
+                technique.customSkills?.Any(t => t.slot == slot) == true ||
                 technique.transformations?.Any(t => t.slot == slot) == true;
             var image = button.transform.Find("Affinity")?.GetComponent<Image>();
             if (image != null) {
@@ -238,12 +240,15 @@ public sealed class CharacterSkillPanelController : MonoBehaviour
         if (text != null) text.text = draft == null ? LocalizationManager.GetText("SkillBind") :
             draft.characterName + " · " + (choices.FirstOrDefault(c => c.Id == draft.bindSkill)?.Label ?? LocalizationManager.GetText("SkillBind"));
     }
-    void Commit(uint id, CharacterSkillTransformation transformation, bool close = true)
+    void Commit(uint id, CharacterSkillTransformation transformation, bool close = true, CharacterCustomSkillReference custom = null)
     {
         if (isCurrent?.Invoke() != true) { Close(); return; }
         technique.transformations ??= new List<CharacterSkillTransformation>();
         technique.transformations.RemoveAll(t => t.slot == slot);
         if (transformation != null) technique.transformations.Add(transformation);
+        technique.customSkills ??= new List<CharacterCustomSkillSlot>();
+        technique.customSkills.RemoveAll(t => t.slot == slot);
+        if (custom != null) technique.customSkills.Add(new CharacterCustomSkillSlot { slot = slot, skill = custom });
         technique.skills[slot] = id; if (id != 0 && technique.levels[slot] < 1) technique.levels[slot] = 1;
         changed?.Invoke(); if (close) Close();
     }

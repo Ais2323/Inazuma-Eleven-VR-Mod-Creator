@@ -145,7 +145,7 @@ public sealed class CharacterMakerBatchExporter
         string modelPath = FindVersionedTable(directory, "chara_model_");
         CfgTable bases = shared?.Base ?? CfgTable.Read(File.ReadAllBytes(basePath), basePath);
         CfgTable models = shared?.Models ?? CfgTable.Read(File.ReadAllBytes(modelPath), modelPath);
-        var identityWriter = new CharacterIdentityWriter(bases, shared == null ? null : new[] { shared.Parameters, shared.Models }.Concat(shared.TextTables.Values));
+        var identityWriter = new CharacterIdentityWriter(bases, shared == null ? null : new[] { shared.Parameters, shared.Models }.Concat(shared.TextTables.Values), shared?.Skills.Keys);
         bool changed = false, iconsWritten = false;
         foreach (CharacterMakerDocument source in saved)
         {

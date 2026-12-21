@@ -37,7 +37,7 @@ public static partial class UniformMakerExporter
         string partsPath = Directory.GetFiles(directory, "chara_parts_*.cfg.bin").Single();
         var parts = CfgTable.Read(File.ReadAllBytes(partsPath), partsPath);
         var nativeParts = CfgTable.Read(File.ReadAllBytes(Path.Combine(DumpDataManager.CommonPath, "gamedata", "character", Path.GetFileName(partsPath))), partsPath);
-        var looks = new StringBuilder("schema = \"VRFW.look/2\"\n");
+        var looks = new StringBuilder("type = \"VRFW.Look\"\nschema = 2\n");
         foreach (var kind in new[] { ("clothes", "CHARA_PARTS_CLOTHES"), ("gloves", "CHARA_PARTS_GLOVE") }) {
             var nativeModels = nativeParts.Rows.Where(row => row.Name == kind.Item2 + "_MODEL").ToDictionary(row => row.UInt(0));
             foreach (var model in parts.Rows.Where(row => row.Name == kind.Item2 + "_MODEL")) {
@@ -54,7 +54,7 @@ public static partial class UniformMakerExporter
             }
         }
 
-        var colors = new StringBuilder("schema = \"VRFW.base_table/1\"\n\n[[keyed]]\ntable = \"character/chara_parts_color\"\n");
+        var colors = new StringBuilder("type = \"VRFW.Game.Table\"\nschema = 1\n\n[[keyed]]\ntable = \"character/chara_parts_color\"\n");
         var nativeColors = nativeParts.Rows.Where(row => row.Name == "CHARA_PARTS_COLOR").ToDictionary(row => row.UInt(0));
         bool changedColors = false;
         foreach (var row in parts.Rows.Where(row => row.Name == "CHARA_PARTS_COLOR")) {
@@ -132,7 +132,7 @@ public static partial class UniformMakerExporter
             (!originalItems.TryGetValue(row.UInt(0), out var original) || !FantasySameRow(row, original))).ToArray();
         var fields = new[] { "id", "reserved_1", "name_text", "desc_text", "catalog_no", "category", "sub_category", "max_stack",
             "reserved_8", "reserved_9", "reserved_10", "key", "rarity", "reserved_13", "base_item", "icon_index", "reserved_16", "const_17", "uniform" };
-        var definitions = new StringBuilder("schema = \"VRFW.base_table/1\"\n\n[[keyed]]\ntable = \"item/item_fashion\"\n");
+        var definitions = new StringBuilder("type = \"VRFW.Game.Table\"\nschema = 1\n\n[[keyed]]\ntable = \"item/item_fashion\"\n");
         foreach (var item in changed) {
             bool existing = originalItems.ContainsKey(item.UInt(0));
             definitions.Append(existing ? "\n[[keyed.set]]\n" : "\n[[keyed.add]]\n").Append("key = ").Append(FantasyId(item.UInt(0))).Append('\n');
@@ -155,7 +155,7 @@ public static partial class UniformMakerExporter
 
     static void FantasyItemTexts(string data, string modRoot, IEnumerable<uint> ids)
     {
-        var text = new StringBuilder("schema = \"VRFW.text/2\"\n");
+        var text = new StringBuilder("type = \"VRFW.Game.Text\"\nschema = 2\n");
         var tables = new Dictionary<string, CfgTable>();
         var changedIds = new HashSet<uint>(ids);
         foreach (string locale in CharacterIdentityCatalog.Locales) {
@@ -193,7 +193,7 @@ public static partial class UniformMakerExporter
             string atlas = "menu/200_icon/02_icon_item/cm_" + Digest(CharacterMakerExportBatch.NamespacedKey(modName, "uniform-icons")) + ".g4tx";
             string target = Path.Combine(data, "dx11", atlas);
             File.WriteAllBytes(target, RawTexture.WriteNativeLayout(nativeBytes, bytes, textures));
-            var redirect = new StringBuilder("schema = \"VRFW.sprite_redirect/1\"\n\n[[VRFW.SpriteRedirect]]\nname = \"uniform_icons\"\natlas = \"#/menu/200_icon/02_icon_item/icon_item07.g4tx\"\nown_atlas = ")
+            var redirect = new StringBuilder("type = \"VRFW.Game.SpriteRedirect\"\nschema = 1\n\n[[VRFW.SpriteRedirect]]\nname = \"uniform_icons\"\natlas = \"#/menu/200_icon/02_icon_item/icon_item07.g4tx\"\nown_atlas = ")
                 .Append(FantasyScalar("#/" + atlas)).Append("\nsprites = [").Append(string.Join(", ", textures.Select(texture => FantasyScalar(texture.Name)))).Append("]\n");
             FantasyWrite(modRoot, "content/sprite_redirects/uniform_icons.toml", redirect);
         }

@@ -123,6 +123,8 @@ public partial class CharacterInfoController
                 ? skillChoices[index].Label + " / " + (skillChoices.FirstOrDefault(c => c.Id == transformation.bindSkill)?.Label ?? "")
                 : transformation.category == 5 ? identityCatalog.TransformationTitle(5, AppLocale(), transformation.characterName)
                 : LocalizationManager.GetText("SkillModeChange") + " · " + transformation.ModeNameForLocale(AppLocale());
+            var custom = selected.customSkills?.Find(s => s.slot == i)?.skill;
+            if (label != null && custom != null) label.text = custom.Label(AppLocale()) + " *";
             level.SetTextWithoutNotify(selected.levels[i].ToString(CultureInfo.InvariantCulture));
         }
     }

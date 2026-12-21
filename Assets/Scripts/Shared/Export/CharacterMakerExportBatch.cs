@@ -24,10 +24,15 @@ public static class CharacterMakerExportBatch
         return name.Length + ":" + name + ":" + characterKey;
     }
 
-    public static string[] Export(IEnumerable<CharacterMakerDocument> source, string destination, string modNamespace = null, bool writeRegistry = true)
+    public static string[] Export(IEnumerable<CharacterMakerDocument> source, string destination, string modNamespace = null, bool writeRegistry = true,
+        IEnumerable<HissatsuMakerDocument> techniques = null, string techniqueNamespace = null)
     {
         if (!DumpDataManager.ValidateSavedPath()) throw new InvalidDataException(DumpDataManager.LastError);
-        var docs = source.Select(Copy).ToArray();
+        // Direct character-only exports must not silently use a custom skill's template.
+        var moves = techniques?.ToArray() ?? Array.Empty<HissatsuMakerDocument>();
+        if (moves.Length > 0 && string.IsNullOrWhiteSpace(techniqueNamespace))
+            throw new InvalidDataException("Custom techniques require Inazuma Fantasy export.");
+        var docs = CharacterCustomSkillReferences.Resolve(source, moves, techniqueNamespace);
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var newKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var doc in docs) {
@@ -41,6 +46,12 @@ public static class CharacterMakerExportBatch
         CharacterSkillTransformationExporter.ValidateReferences(docs);
         destination = Path.GetFullPath(destination);
         var catalog = CharacterCatalog.Read(DumpDataManager.CommonPath, CancellationToken.None);
+        foreach (var move in moves.Where(m => m.isNew)) {
+            string key = techniqueNamespace + "." + HissatsuFantasyExporter.TechniqueVoiceCue(move);
+            uint id = G4TextureParser.Crc32Utf8(key);
+            if (catalog.Skills.ContainsKey(id)) throw new InvalidDataException("Custom technique ID collision: " + key);
+            catalog.Skills.Add(id, G4TextureParser.Crc32Utf8(key + "_name"));
+        }
         // Retain previously exported characters and unrelated settings already in this data folder.
         CfgTable Existing(CfgTable table) {
             string path = Path.Combine(destination, Relative(catalog, table.Source));
@@ -105,7 +116,7 @@ public static class CharacterMakerExportBatch
         try {
             Directory.CreateDirectory(stage);
             CharacterMakerBatchExporter.WriteMergedCharacterSettings(settings, stage, catalog);
-            bool customVoice = CharacterVoiceExporter.Write(settings, catalog, stage, destination, modNamespace);
+            bool customVoice = CharacterVoiceExporter.Write(settings, catalog, stage, destination, modNamespace, framework: !writeRegistry);
             CharacterSkillTransformationExporter.Write(docs, settings, catalog, stage, destination, modNamespace);
             foreach (var built in geometry) CharacterMakerBatchExporter.Write(built, stage);
             foreach (var table in Tables(catalog)) {
