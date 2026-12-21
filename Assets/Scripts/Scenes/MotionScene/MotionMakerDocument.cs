@@ -28,6 +28,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper }
  public float nearClip=.01f,farClip=5000;
  public MotionObjectKind kind;public MotionCharacterRole role;public bool lockBoneLength=true;
  public MotionTrack faceExpressions=new(),mouthExpressions=new();
+ public int bodyFamily=1;public List<MotionBodyPose> bodyVariants=new();
  public List<MotionBone> bones=new();public List<MotionTrack> tracks=new(){new MotionTrack()};
  public MotionTrack Track(string bone=""){var t=tracks.FirstOrDefault(x=>x.bone==bone);if(t==null){t=new MotionTrack{bone=bone};tracks.Add(t);}return t;}
  public MotionKey Pose(string bone,float frame){var t=tracks.FirstOrDefault(x=>x.bone==bone);return t!=null&&t.keys.Count>0?t.Sample(frame):bones.FirstOrDefault(b=>b.name==bone)?.rest.Copy()??new MotionKey();}
@@ -53,6 +54,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper }
   else if(objects.Any(o=>o.kind==MotionObjectKind.Effect)||effects?.Count>0)throw new InvalidDataException("Effects require an effect workspace.");
   if(objects.Count(o=>o.kind==MotionObjectKind.Character&&o.role==MotionCharacterRole.Initiator)!=1||objects.Count(o=>o.kind==MotionObjectKind.Character&&o.role==MotionCharacterRole.OpponentKeeper)>1)throw new InvalidDataException("Motion needs one initiator and at most one opponent keeper.");
   foreach(var o in objects){
+   MotionBodyVariants.Validate(o);
    o.faceExpressions??=new();o.mouthExpressions??=new();MotionExpressions.Validate(o);
    if(!Enum.IsDefined(typeof(MotionObjectKind),o.kind)||!Enum.IsDefined(typeof(MotionCharacterRole),o.role)||o.bones==null||o.tracks==null||o.bones.Any(b=>b==null||string.IsNullOrEmpty(b.name)||b.rest==null)||o.bones.Select(b=>b.name).Distinct().Count()!=o.bones.Count)throw new InvalidDataException("Invalid motion skeleton.");
    if(o.kind==MotionObjectKind.Camera&&(!Finite(o.nearClip)||!Finite(o.farClip)||o.nearClip<=0||o.farClip<=o.nearClip))throw new InvalidDataException("Invalid camera clipping planes.");

@@ -107,7 +107,7 @@ internal static class HissatsuMotionGlb {
    if(ball)Actor(actor,obj);else{
     var match=System.Text.RegularExpressions.Regex.Match(actor,@"^c000[1-4]01(_s\d{2}_p\d{2})$");
     if(!match.Success)throw new InvalidDataException("Unsupported character animation actor: "+actor);
-    for(int family=1;family<=4;family++){string prefix="c000"+family+"01";Actor(prefix+match.Groups[1].Value,obj,Rest(prefix));}
+    for(int family=1;family<=4;family++){string prefix="c000"+family+"01";Actor(prefix+match.Groups[1].Value,MotionBodyVariants.ForExport(obj,family),Rest(prefix));}
    }
   }
   // Authored poses and effect placements are already in world space. Neutralize

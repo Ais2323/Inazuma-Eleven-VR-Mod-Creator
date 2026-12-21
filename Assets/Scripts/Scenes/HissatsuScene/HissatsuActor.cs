@@ -535,9 +535,9 @@ internal sealed class HissatsuActor
         rowU=new Vector4(a,-b,b-a*offsetU-b*offsetV,rowU.w);
         rowV=new Vector4(-c,d,1-d+c*offsetU+d*offsetV,rowV.w);
     }
-    internal static HissatsuActor Demo(string name,Transform parent,string characterId="c01000010")
+    internal static HissatsuActor Demo(string name,Transform parent,string characterId="c01000010",int bodyFamily=0)
     {
-        var body=new UniformCatalog().Body;var rig=NativeBodyShape.Skeleton(body);
+        var body=bodyFamily>0?MotionBodyVariants.Body(bodyFamily):new UniformCatalog().Body;var rig=NativeBodyShape.Skeleton(body);
         var actor=new HissatsuActor(name,rig,parent,cumulativeScale:true);
         try{
             string directory=Path.Combine(DumpDataManager.CommonPath,"gamedata","character");
@@ -560,10 +560,13 @@ internal sealed class HissatsuActor
             if(shoeIndex<0||shoeIndex+1>=parts.Rows.Count||parts.Rows[shoeIndex+1].Name!="CHARA_PARTS_SHOES_MODEL_REF_INFO")
                 throw new InvalidDataException("Missing demo shoe model reference");
             var reference=parts.Rows[shoeIndex+1];int family=(int)body.Int(5)%4;
-            var shoes=parts.Rows.Where(r=>r.Name=="CHARA_PARTS_SHOES_INFO")
+            var shoeRows=parts.Rows.Where(r=>r.Name=="CHARA_PARTS_SHOES_INFO")
                 .Skip(checked((int)reference.Int(0))).Take(checked((int)reference.Int(1)))
-                .SingleOrDefault(r=>r.Int(2)==family)??throw new InvalidDataException("Missing demo shoes for skeleton family "+family);
-            actor.LoadModel(shoes.Text(0),shoes.Text(1));
+                .ToArray();
+            var shoes=shoeRows.SingleOrDefault(r=>r.Int(2)==family)??throw new InvalidDataException("Missing demo shoes for skeleton family "+family);
+            // Empty alternate-family texture fields inherit the first row.
+            string shoeTexture=string.IsNullOrWhiteSpace(shoes.Text(1))?shoeRows[0].Text(1):shoes.Text(1);
+            actor.LoadModel(shoes.Text(0),shoeTexture);
             string face=CharacterMakerBatchExporter.FindFaceModel(characterId);actor.LoadModel(Path.Combine("_face",face));
             return actor;
         }catch{CharacterManager.DestroyRuntimeObject(actor.Root);throw;}

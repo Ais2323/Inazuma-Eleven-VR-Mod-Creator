@@ -29,7 +29,8 @@ internal static class HissatsuAuthoredActorBanks {
     track.Curves.Add(Curve(9,f=>new Vector4(rotation[f*4],rotation[f*4+1],rotation[f*4+2],rotation[f*4+3])));tracks.Add(track);
    }
    string relative="event/cm_authored_banks/"+key+"/"+actor+"_"+cut+".g4pk";var bank=HissatsuAnimationWriter.Bank("G4MT",cut,frames,tracks);
-   string path=Path.Combine(root,"data/common",relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllBytes(path,HissatsuAnimationWriter.Package(new Dictionary<string,byte[]>{{"G4MT",bank},{"G4MA",MotionExpressions.Bank(MotionCast.Characters(doc)[int.Parse(System.Text.RegularExpressions.Regex.Match(actor,@"_s(\d{2})_").Groups[1].Value)],frames,cut)}},actor));result.Add(actor,"data/common/"+relative);
+   var character=MotionCast.Characters(doc)[int.Parse(System.Text.RegularExpressions.Regex.Match(actor,@"_s(\d{2})_").Groups[1].Value)];int family=actor[4]-'0';
+   string path=Path.Combine(root,"data/common",relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllBytes(path,HissatsuAnimationWriter.Package(new Dictionary<string,byte[]>{{"G4MT",bank},{"G4MA",MotionExpressions.Bank(MotionBodyVariants.ForExport(character,family),frames,cut)}},actor));result.Add(actor,"data/common/"+relative);
   }
   return result;
  }

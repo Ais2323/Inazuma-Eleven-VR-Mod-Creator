@@ -20,10 +20,10 @@ internal sealed class MotionRuntime : IDisposable {
   foreach(var pair in Actors)pair.Value.Root.SetActive(Document.objects.Any(o=>o.id==pair.Key));
   foreach(var o in Document.objects.Where(o=>o.kind==MotionObjectKind.Character||o.kind==MotionObjectKind.Ball)){
    if(cancelled())yield break;
-   string appearance=o.kind==MotionObjectKind.Character?o.characterId:"ball";
+   string appearance=o.kind==MotionObjectKind.Character?o.characterId+"|"+o.bodyFamily:"ball";
    Actors.TryGetValue(o.id,out var actor);
    if(actor==null||appearances[o.id]!=appearance){
-    var replacement=o.kind==MotionObjectKind.Character?HissatsuActor.Demo(o.id,Root.transform,o.characterId):HissatsuActor.Resource(o.id,"chr/b000001/b000001.g4pkm",Root.transform,true);
+    var replacement=o.kind==MotionObjectKind.Character?HissatsuActor.Demo(o.id,Root.transform,o.characterId,o.bodyFamily):HissatsuActor.Resource(o.id,"chr/b000001/b000001.g4pkm",Root.transform,true);
     if(o.kind==MotionObjectKind.Character&&o.bones.Any(b=>!replacement.Rig.Names.Contains(b.name))){CharacterManager.DestroyRuntimeObject(replacement.Root);throw new InvalidOperationException("Incompatible motion skeleton: "+o.name);}
     if(actor!=null){actor.Root.SetActive(false);CharacterManager.DestroyRuntimeObject(actor.Root);}
     actor=replacement;Actors[o.id]=actor;appearances[o.id]=appearance;

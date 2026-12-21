@@ -264,6 +264,8 @@
     "MotionScene": {
         "MotionMouthExpression": "嘴巴表情",
         "MotionMouthTimeline": "時間軸：嘴巴",
+        "MotionBodyFamily": "各體型調整",
+        "MotionBodyOption": "體型 {0:00}（evp{0:00}）",
         "MotionFaceExpression": "臉部表情",
         "MotionFaceTimeline": "時間軸：臉部",
         "MotionTransformTimeline": "時間軸：移動"

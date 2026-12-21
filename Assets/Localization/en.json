@@ -305,6 +305,8 @@
     "MotionScene": {
         "MotionMouthExpression": "Mouth expression",
         "MotionMouthTimeline": "Timeline: mouth",
+        "MotionBodyFamily": "Body variants",
+        "MotionBodyOption": "Body {0:00} (evp{0:00})",
         "MotionFaceExpression": "Face expression",
         "MotionFaceTimeline": "Timeline: face",
         "MotionTransformTimeline": "Timeline: movement",
