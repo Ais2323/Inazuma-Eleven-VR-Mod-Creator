@@ -15,7 +15,7 @@ public sealed partial class MotionSceneController {
  MotionObject aimObject;string aimBone;int aimFrame;bool aimActive,aimBaselineActive;
  Vector3 aimTarget,aimPivot,aimDirection;Quaternion aimParentRotation;string aimParentBone;
  int ControlBone(MotionObject o,int index){
-  if(index<0||index>=o.bones.Count)return index;
+  if(o.kind==MotionObjectKind.Effect||index<0||index>=o.bones.Count)return index;
   string name=o.bones[index].name;int marker=name.IndexOf("_wgt_",StringComparison.Ordinal);
   if(marker<0)return index;
   string control=name.Substring(0,marker);int mapped=o.bones.FindIndex(b=>b.name==control);
@@ -33,7 +33,8 @@ public sealed partial class MotionSceneController {
   }
   return -1;
  }
- bool UsesAimControl=>Selected?.kind==MotionObjectKind.Character&&bone!=""&&Selected.lockBoneLength&&!Hip(Selected,bone)&&!rotate&&AimParentIndex(Selected,bone)>=0;
+ bool IsFbxBone(MotionObject o,string joint)=>o?.kind==MotionObjectKind.Effect&&!string.IsNullOrEmpty(joint)&&doc.effects.Any(l=>l.id==o.id&&l.IsFbx);
+ bool UsesAimControl=>(Selected?.kind==MotionObjectKind.Character||IsFbxBone(Selected,bone))&&bone!=""&&Selected.lockBoneLength&&!Hip(Selected,bone)&&!rotate&&AimParentIndex(Selected,bone)>=0;
  void ResetAimTarget(){aimActive=false;aimBaselineActive=false;aimObject=null;}
  void EnsureAimTarget(MotionObject o,string joint){
   if(aimActive&&ReferenceEquals(aimObject,o)&&aimBone==joint&&aimFrame==frame)return;
@@ -47,11 +48,27 @@ public sealed partial class MotionSceneController {
  void BeginAimDrag(){
   aimBaselineActive=false;if(!UsesAimControl)return;EnsureAimTarget(Selected,bone);
   aimParentBone=Selected.bones[AimParentIndex(Selected,bone)].name;
-  var pivot=runtime.World(Selected,aimParentBone,frame);aimPivot=pivot.GetColumn(3);aimParentRotation=pivot.rotation;
+  var pivot=runtime.World(Selected,aimParentBone,frame);aimPivot=pivot.GetColumn(3);aimParentRotation=IsFbxBone(Selected,bone)?Selected.Pose(aimParentBone,frame).rotation:pivot.rotation;
   aimDirection=(Vector3)runtime.World(Selected,bone,frame).GetColumn(3)-aimPivot;aimBaselineActive=true;
  }
  void SetTransformTool(bool rotation){rotate=rotation;ResetAimTarget();BuildKeys();Evaluate();RefreshInspector();}
  float HandleSize=>Mathf.Max(.15f,Vector3.Distance(previewCamera.transform.position,Origin)*.13f);
+ Vector2 rotationPointer,rotationTangent;
+ float rotationRadius;
+ Quaternion localDragRotation;
+ static Vector3 LocalAxis(int axis)=>axis==0?Vector3.right:axis==1?Vector3.up:Vector3.forward;
+ void StartJointRotation(Vector2 pointer){
+  localDragRotation=Selected.Pose(bone,frame).rotation;
+  rotationPointer=pointer;
+  // Use the projected tangent for edge-on rings where ray hits are unstable.
+  rotationTangent=Vector2.zero;
+  var viewDirection=(dragOrigin-previewCamera.transform.position).normalized;
+  if(Mathf.Abs(Vector3.Dot(viewDirection,dragDirection))>.25f)return;
+  var axis=Vector3.Cross(dragDirection,viewDirection).normalized;
+  var radius=ScreenPoint(dragOrigin+axis*HandleSize)-ScreenPoint(dragOrigin);
+  rotationRadius=Mathf.Max(24f,radius.magnitude);
+  rotationTangent=-radius.normalized;
+ }
  Vector3 Axis(int axis){var v=axis==0?Vector3.right:axis==1?Vector3.up:Vector3.forward;return bone==""||UsesAimControl?v:runtime.World(Selected,bone,frame).rotation*v;}
  void Line(Vector3 a,Vector3 b,Color color,float width=.008f){
   if(lineMaterial==null){var shader=Resources.Load<Shader>("MotionGizmo");lineMaterial=new Material(shader!=null?shader:Shader.Find("Sprites/Default"));}
@@ -97,7 +114,7 @@ public sealed partial class MotionSceneController {
   }
   if(e.button!=PointerEventData.InputButton.Left||shotView.isOn)return;
   var ray=previewCamera.ViewportPointToRay(uv);dragAxis=UsesAimControl&&Vector2.Distance(e.position,ScreenPoint(Origin))<10?3:PickAxis(e.position);
-  if(dragAxis>=0){Effects?.LeaveColorTimeline();BeginEdit();dragOrigin=Origin;dragRotation=runtime.World(Selected,bone,frame).rotation;dragDirection=dragAxis==3?Vector3.zero:Axis(dragAxis);BeginAimDrag();var normal=dragAxis==3?previewCamera.transform.forward:rotate?dragDirection:Vector3.Cross(dragDirection,Vector3.Cross(previewCamera.transform.forward,dragDirection)).normalized;if(normal.sqrMagnitude<.001f)normal=previewCamera.transform.up;dragPlane=new Plane(normal,dragOrigin);if(dragPlane.Raycast(ray,out var distance))dragStart=ray.GetPoint(distance);else dragStart=dragOrigin;return;}
+  if(dragAxis>=0){Effects?.LeaveColorTimeline();BeginEdit();dragOrigin=Origin;dragRotation=runtime.World(Selected,bone,frame).rotation;dragDirection=dragAxis==3?Vector3.zero:Axis(dragAxis);BeginAimDrag();if(rotate&&IsFbxBone(Selected,bone))StartJointRotation(e.position);var normal=dragAxis==3?previewCamera.transform.forward:rotate?dragDirection:Vector3.Cross(dragDirection,Vector3.Cross(previewCamera.transform.forward,dragDirection)).normalized;if(normal.sqrMagnitude<.001f)normal=previewCamera.transform.up;dragPlane=new Plane(normal,dragOrigin);if(dragPlane.Raycast(ray,out var distance))dragStart=ray.GetPoint(distance);else dragStart=dragOrigin;return;}
   float best=14;MotionObject chosen=null;string joint="";
   foreach(var o in doc.objects.Where(CanSelect)){
    if((o.kind==MotionObjectKind.Character||o.kind==MotionObjectKind.Effect)&&o.id==objectId)foreach(var b in o.bones){var p=(Vector3)runtime.World(o,b.name,frame).GetColumn(3);if(previewCamera.WorldToViewportPoint(p).z<=0)continue;float d=Vector2.Distance(e.position,ScreenPoint(p));if(d<best){best=d;chosen=o;joint=b.name;}}
@@ -110,10 +127,20 @@ public sealed partial class MotionSceneController {
   Select(chosen?.id,joint);
  }
  internal void PointerDrag(PointerEventData e){
-  if(e.button!=PointerEventData.InputButton.Left||dragAxis<0||!dragEditing||Selected==null)return;ViewPoint(e.position,out var uv);var ray=previewCamera.ViewportPointToRay(uv);if(!dragPlane.Raycast(ray,out var distance))return;var hit=ray.GetPoint(distance);
-  if(rotate){var a=dragStart-dragOrigin;var b=hit-dragOrigin;if(a.sqrMagnitude<1e-8f||b.sqrMagnitude<1e-8f)return;SetWorldRotation(Selected,bone,Quaternion.AngleAxis(Vector3.SignedAngle(a,b,dragDirection),dragDirection)*dragRotation);}
+  if(e.button!=PointerEventData.InputButton.Left||dragAxis<0||!dragEditing||Selected==null)return;
+  if(rotate&&IsFbxBone(Selected,bone)&&rotationTangent!=Vector2.zero){
+   RotateJoint(Vector2.Dot(e.position-rotationPointer,rotationTangent)*Mathf.Rad2Deg/rotationRadius);
+   Evaluate();RefreshInspector();return;
+  }
+  ViewPoint(e.position,out var uv);var ray=previewCamera.ViewportPointToRay(uv);if(!dragPlane.Raycast(ray,out var distance))return;var hit=ray.GetPoint(distance);
+  if(rotate){var a=dragStart-dragOrigin;var b=hit-dragOrigin;if(a.sqrMagnitude<1e-8f||b.sqrMagnitude<1e-8f)return;float angle=Vector3.SignedAngle(a,b,dragDirection);if(IsFbxBone(Selected,bone))RotateJoint(angle);else SetWorldRotation(Selected,bone,Quaternion.AngleAxis(angle,dragDirection)*dragRotation);}
   else SetWorldPosition(Selected,bone,dragAxis==3?dragOrigin+hit-dragStart:dragOrigin+dragDirection*Vector3.Dot(hit-dragStart,dragDirection));
   Evaluate();RefreshInspector();
+ }
+ void RotateJoint(float angle){
+  var pose=Selected.Pose(bone,frame);
+  pose.rotation=localDragRotation*Quaternion.AngleAxis(angle,LocalAxis(dragAxis));
+  Selected.Track(bone).Put(frame,pose);
  }
  internal void PointerUp(PointerEventData e){if(e.button==PointerEventData.InputButton.Left&&dragAxis>=0){dragAxis=-1;aimBaselineActive=false;EndEdit();}}
  Matrix4x4 ParentWorld(MotionObject o,string joint){int i=o.bones.FindIndex(b=>b.name==joint);if(i<0)return Matrix4x4.identity;int parent=o.bones[i].parent;return parent>=0&&parent<o.bones.Count?runtime.World(o,o.bones[parent].name,frame):o.kind==MotionObjectKind.Effect?runtime.EffectLayers.BoneRoot(o.id):runtime.World(o,"",frame);}
@@ -122,14 +149,22 @@ public sealed partial class MotionSceneController {
   var p=o.Pose(joint,frame);
   if(joint==""){if(o.kind==MotionObjectKind.Effect&&doc.effects.First(e=>e.id==o.id).animationBaked)target+=(Vector3)runtime.EffectLayers.TransformWorld(o.id).GetColumn(3)-(Vector3)runtime.World(o,"",frame).GetColumn(3);p.position=o.kind==MotionObjectKind.Effect?runtime.EffectLayers.Base(o.id).inverse.MultiplyPoint3x4(target):target;o.Track().Put(frame,p);return;}
   var current=(Vector3)runtime.World(o,joint,frame).GetColumn(3);
-  if(o.lockBoneLength&&Hip(o,joint)){var root=o.Pose("",frame);root.position+=target-current;o.Track().Put(frame,root);return;}
+  if(o.lockBoneLength&&Hip(o,joint)){var root=o.Pose("",frame);root.position+=o.kind==MotionObjectKind.Effect?runtime.EffectLayers.Base(o.id).inverse.MultiplyVector(target-current):target-current;o.Track().Put(frame,root);return;}
   if(o.lockBoneLength){
    int parent=AimParentIndex(o,joint);if(parent<0)return;EnsureAimTarget(o,joint);aimTarget=target;
    string parentName=o.bones[parent].name;var matrix=runtime.World(o,parentName,frame);
    bool baseline=aimBaselineActive&&dragEditing&&ReferenceEquals(aimObject,o)&&aimBone==joint&&aimFrame==frame&&aimParentBone==parentName;
    Vector3 center=baseline?aimPivot:(Vector3)matrix.GetColumn(3),a=baseline?aimDirection:current-center,b=target-center;
    if(a.sqrMagnitude<1e-9f||b.sqrMagnitude<1e-9f)return;
-   SetWorldRotation(o,parentName,Quaternion.FromToRotation(a,b)*(baseline?aimParentRotation:matrix.rotation));
+   if(IsFbxBone(o,joint)){
+    // Solve in local space before ancestor scale.
+    var inverse=ParentWorld(o,parentName).inverse;
+    a=inverse.MultiplyVector(a);b=inverse.MultiplyVector(b);
+    if(a.sqrMagnitude<1e-14f||b.sqrMagnitude<1e-14f)return;
+    var pose=o.Pose(parentName,frame);
+    pose.rotation=Quaternion.FromToRotation(a/a.magnitude,b/b.magnitude)*(baseline?aimParentRotation:pose.rotation);
+    o.Track(parentName).Put(frame,pose);
+   }else SetWorldRotation(o,parentName,Quaternion.FromToRotation(a,b)*(baseline?aimParentRotation:matrix.rotation));
   }
   else{p.position=ParentWorld(o,joint).inverse.MultiplyPoint3x4(target);o.Track(joint).Put(frame,p);}
  }

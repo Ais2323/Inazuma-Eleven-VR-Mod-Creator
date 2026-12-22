@@ -9,6 +9,9 @@ internal sealed class HissatsuCatalog
 {
     internal sealed class Entry { internal uint Id; internal int Category,Affinity=-1; internal string Resource,Event,AlternateEvent,Label,AssignedModel,AssignedPath; internal HissatsuGameplaySettings Gameplay; }
     internal readonly List<Entry> Entries=new();
+    // Keep unavailable IDs reserved for export, but only offer actual EV
+    // scripts in the animation, clip and effect browsers.
+    internal readonly List<Entry> PreviewEntries=new();
     internal HissatsuCatalog()
     {
         string root=DumpDataManager.CommonPath,folder=Path.Combine(root,"gamedata","skill");
@@ -66,5 +69,7 @@ internal sealed class HissatsuCatalog
         }
         foreach(var entry in Entries)if(options.TryGetValue(entry.Id,out var option))entry.Affinity=option.Affinity;
         Entries.Sort((a,b)=>{int c=a.Category.CompareTo(b.Category);return c!=0?c:StringComparer.CurrentCultureIgnoreCase.Compare(a.Label,b.Label);});
+        var available=new HashSet<string>(events.Values,StringComparer.OrdinalIgnoreCase);
+        PreviewEntries.AddRange(Entries.Where(e=>available.Contains(e.Event)&&e.Event.StartsWith("ev",StringComparison.Ordinal)));
     }
 }

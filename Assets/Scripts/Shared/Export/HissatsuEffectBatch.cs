@@ -14,6 +14,20 @@ internal static class HissatsuEffectBatch {
  static bool Resource(CfgTable.Row r)=>r.Name=="SETUP_PARAM"&&r.Values.Length>1&&(r.Text(0)=="Skeleton"||r.Text(0)=="Anime"||r.Text(0)=="Texture");
  internal static string Signature(CfgTable setup)=>string.Join("\n",setup.Rows.Where(r=>r.Name!="OBJ_BGN"&&!Resource(r)).Select(r=>r.Name+":"+Newtonsoft.Json.JsonConvert.SerializeObject(r.Values)));
  internal static Input Load(string root,string stem){string path=Path.Combine(root,"data/common/effect/event/cm",stem,stem+".g4pkm");return new Input{Stem=stem,Blocks=G4AnimationBank.Package(File.ReadAllBytes(path),path),Geometry=File.ReadAllBytes(Path.ChangeExtension(path,".g4mg")),Setup=CfgTable.Read(File.ReadAllBytes(Path.Combine(root,"data/common/effect/cm",stem+".objbin")),stem)};}
+ // Mesh batches have a new skeleton and namespace. The original object's
+ // point lights share its parameter table and reference the old bone IDs.
+ // Do not instantiate a second set of scene lights on every mesh batch.
+ internal static void StripSourceLights(CfgTable setup){
+  for(int i=setup.Rows.Count-1;i>=0;i--){
+   var row=setup.Rows[i];
+   if(row.Name!="PROP_INFO_BGN")continue;
+   string type=row.Text(0);
+   if(type!="CCustomParamRefBone"&&type!="CCustomPointLight")continue;
+   int end=setup.Rows.FindIndex(i+1,r=>r.Name=="PROP_INFO_END");
+   if(end<0)throw new InvalidDataException("Incomplete effect property: "+type);
+   setup.Rows.RemoveRange(i,end-i+1);
+  }
+ }
  internal static Result Build(IReadOnlyList<Input> inputs,string stem){
   if(inputs.Count<1||inputs.Count>8)throw new InvalidDataException("Effect batch must contain 1..8 meshes.");
   if(inputs.Any(s=>Signature(s.Setup)!=Signature(inputs[0].Setup)))throw new InvalidDataException("Incompatible effect setup in batch.");
@@ -99,7 +113,7 @@ internal static class HissatsuEffectBatch {
   }
   var blocks=new Dictionary<string,byte[]>{{"G4SK",Skeleton(inputs,rigs,boneNames.ToArray(),boneHashes,boneOffsets)},{"G4MD",metadata}};
   foreach(var pair in tracks){if(pair.Value.Select(t=>t.Target).Distinct().Count()!=pair.Value.Count)throw new InvalidDataException("Effect batch animation target collision.");blocks.Add(pair.Key,HissatsuAnimationWriter.Bank(pair.Key,"c0100",frames,pair.Value));}
-  var setup=CfgTable.Read(inputs[0].Setup.Write(),stem);setup.Rows.RemoveAll(r=>r.Name=="SETUP_PARAM"&&r.Text(0)=="Texture");
+  var setup=CfgTable.Read(inputs[0].Setup.Write(),stem);StripSourceLights(setup);setup.Rows.RemoveAll(r=>r.Name=="SETUP_PARAM"&&r.Text(0)=="Texture");
   foreach(var row in setup.Rows){if(row.Name=="OBJ_BGN")row.Values[0]=stem;if(row.Name=="SETUP_PARAM"&&(row.Text(0)=="Skeleton"||row.Text(0)=="Anime"))row.Values[1]="common/effect/event/cm/"+stem+"/"+stem+".g4pkm";}
   var textureRows=inputs.SelectMany(s=>s.Setup.Rows).Where(r=>r.Name=="SETUP_PARAM"&&r.Text(0)=="Texture").GroupBy(r=>r.Text(1)).Select(g=>g.First().Clone()).ToArray();setup.Rows.InsertRange(setup.Rows.FindIndex(r=>r.Name=="SETUP_END"),textureRows);
   ValidateLayoutDirectory(metadata);

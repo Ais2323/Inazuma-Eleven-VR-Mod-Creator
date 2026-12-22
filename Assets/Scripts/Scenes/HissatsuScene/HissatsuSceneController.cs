@@ -63,7 +63,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     {
         if(catalog==null)yield break;int request=++categoryTicket;category=value;
         foreach(var item in items){item.gameObject.SetActive(false);CharacterManager.DestroyRuntimeObject(item.gameObject);}items.Clear();
-        filtered=catalog.Entries.Where(e=>e.Category==category).ToList();
+        filtered=catalog.PreviewEntries.Where(e=>e.Category==category).ToList();
         var entries=filtered.ToArray();
         for(int i=0;i<entries.Length;i++){
             if(request!=categoryTicket||!isActiveAndEnabled)yield break;

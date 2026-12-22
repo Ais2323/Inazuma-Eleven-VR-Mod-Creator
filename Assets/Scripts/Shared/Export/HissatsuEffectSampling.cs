@@ -17,26 +17,32 @@ internal static class HissatsuEffectSampling {
   internal readonly List<Vector4[]> Parameters=new();
   internal Bounds Bounds;
   internal bool HaveBounds;
+  internal readonly List<MotionKey> Emitter=new();
  }
  sealed class Context {
   internal EffectLayer Layer;internal MotionObject Object;internal Renderer Renderer;
   internal G4Skeleton Rig;internal string[] Names;internal HashSet<string> NameSet;
-  internal Matrix4x4 Bind;internal int Material;internal Samples Samples;
+  internal int Material;internal Samples Samples;
  }
  static Context Prepare(EffectLayer layer,MotionMakerDocument doc,MotionRuntime runtime,HissatsuActor actor,int material){
   var obj=doc.objects.First(o=>o.id==layer.id);var rig=actor.Rig;
   var names=layer.IsCustom?new[]{rig.Names[0]}:obj.bones.Select(b=>b.name).ToArray();
   if(names.Length==0)names=new[]{rig.Names[0]};
-  var mirror=Matrix4x4.Scale(new Vector3(1,1,-1));
-  return new Context{Layer=layer,Object=obj,Renderer=runtime.EffectLayers.ExportRenderer(layer),Rig=rig,Names=names,NameSet=new HashSet<string>(names),Bind=mirror*rig.Bind[0]*mirror,Material=material,Samples=new Samples()};
+
+  return new Context{Layer=layer,Object=obj,Renderer=runtime.EffectLayers.ExportRenderer(layer),Rig=rig,Names=names,NameSet=new HashSet<string>(names),Material=material,Samples=new Samples()};
  }
  static void Capture(Context c,MotionRuntime runtime,int frame){
   var layer=c.Layer;var render=c.Renderer;var result=c.Samples;var rig=c.Rig;var effects=runtime.EffectLayers;
   bool visible=c.Object.Pose("",frame).visible&&render.enabled&&render.gameObject.activeInHierarchy&&frame>=layer.startFrame&&frame<=layer.endFrame;
+  if(render is ParticleSystemRenderer){
+   var transform=render.transform;
+   result.Emitter.Add(new MotionKey{visible=visible,position=transform.position,rotation=transform.rotation,scale=transform.lossyScale});
+   return;
+  }
   if(visible){if(!result.HaveBounds){result.Bounds=render.bounds;result.HaveBounds=true;}else result.Bounds.Encapsulate(render.bounds);}
   foreach(var name in c.Names){
    int at=rig.ByHash[G4TextureParser.Crc32(name)],parent=rig.Parents[at];
-   var world=layer.IsCustom?(layer.quad?render.transform.localToWorldMatrix:render.transform.localToWorldMatrix*c.Bind):effects.World(layer.id,name);
+   var world=layer.IsCustom?render.transform.localToWorldMatrix:effects.World(layer.id,name);
    var parentName=parent<rig.Names.Length&&parent!=at?rig.Names[parent]:null;
    bool hasParent=!layer.IsCustom&&parentName!=null&&c.NameSet.Contains(parentName);
    var local=hasParent?effects.World(layer.id,parentName).inverse*world:world;
@@ -58,15 +64,18 @@ internal static class HissatsuEffectSampling {
   result.Parameters.Add(Enumerable.Range(0,8).Select(i=>displayed.HasProperty("_Param"+i)?displayed.GetVector("_Param"+i):Vector4.zero).ToArray());
  }
  internal static IEnumerator All(EffectLayer[] layers,MotionMakerDocument doc,MotionRuntime runtime,Dictionary<string,Samples> output,Action<float> progress=null){
-  HissatsuActor template=null;
+  var templates=new Dictionary<string,HissatsuActor>();
   try{
    var contexts=new List<Context>();var materials=new Dictionary<string,Dictionary<int,int>>(StringComparer.OrdinalIgnoreCase);
    foreach(var layer in layers){
     HissatsuActor actor;
-    if(layer.IsCustom){template??=HissatsuActor.Resource("Effect sampling template","effect/event/ev63/ev63004600/ev63004600.g4pkm",runtime.Root.transform);actor=template;}
+    if(layer.IsCustom){
+     string path=HissatsuEffectAssets.Template(layer,runtime.EffectLayers.ExportRenderer(layer) is SkinnedMeshRenderer);
+     if(!templates.TryGetValue(path,out actor))templates[path]=actor=HissatsuActor.Resource("Effect sampling template",path,runtime.Root.transform);
+    }
     else actor=runtime.EffectLayers.ExportActor(layer);
     int material=0;
-    if(!layer.IsCustom){
+    if(!layer.IsCustom&&!layer.part.StartsWith("particle:",StringComparison.Ordinal)){
      if(!materials.TryGetValue(actor.ResourcePath,out var slots)){
       string path=actor.ResourcePath;var blocks=G4AnimationBank.Package(File.ReadAllBytes(path),path);
       byte[] geometry=blocks.TryGetValue("G4MG",out var embedded)?embedded:File.ReadAllBytes(Path.ChangeExtension(path,".g4mg"));
@@ -85,6 +94,6 @@ internal static class HissatsuEffectSampling {
     // overlay repaint and cancellation dispose the owning export every frame.
     yield return null;
    }
-  }finally{if(template!=null)CharacterManager.DestroyRuntimeObject(template.Root);}
+  }finally{foreach(var template in templates.Values)CharacterManager.DestroyRuntimeObject(template.Root);}
  }
 }

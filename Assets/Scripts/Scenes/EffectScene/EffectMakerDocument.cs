@@ -17,6 +17,8 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  // Legacy static composites freeze every member at the same source pose and
  // retains its placement relative to the composite center (no source keys).
  public MotionKey materialPlacement;
+ public bool fbxBoneLockInitialized;
+ public bool fbxAnimatedRig;
  public string fbxName,fbxBase64;public bool IsFbx=>!string.IsNullOrEmpty(fbxBase64);
  public bool quad;public bool IsCustom=>quad||IsFbx;
  public bool animationBaked;public MotionTrack initialPlacement,nativePlacement;

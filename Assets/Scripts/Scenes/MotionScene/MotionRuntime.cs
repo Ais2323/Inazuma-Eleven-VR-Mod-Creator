@@ -86,7 +86,11 @@ internal sealed class MotionRuntime : IDisposable {
     }
     Loading.UpdateProgress(f*100/Math.Max(1,d.lengthFrames));if(f%4==0)yield return null;
    }
-   d.objects.RemoveAll(o=>o.kind!=MotionObjectKind.Camera&&!o.Track().keys.Any(k=>k.visible));
+   // A cut can show only the ball or an effect. Keep one real actor with
+   // its hidden keys so role validation and later editing still work.
+   var lead=d.objects.FirstOrDefault(o=>o.kind==MotionObjectKind.Character);
+   if(d.objects.Any(o=>o.kind==MotionObjectKind.Character&&o.Track().keys.Any(k=>k.visible)))lead=null;
+   d.objects.RemoveAll(o=>o!=lead&&o.kind!=MotionObjectKind.Camera&&!o.Track().keys.Any(k=>k.visible));
    bool initiator=false;foreach(var o in d.objects.Where(o=>o.kind==MotionObjectKind.Character)){o.role=initiator?MotionCharacterRole.Partner:MotionCharacterRole.Initiator;initiator=true;}
    foreach(var t in d.objects.SelectMany(o=>o.tracks))Reduce(t);
    d.Validate();ready(d);

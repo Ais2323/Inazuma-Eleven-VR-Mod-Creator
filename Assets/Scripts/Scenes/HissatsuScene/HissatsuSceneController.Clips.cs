@@ -43,7 +43,7 @@ public sealed partial class HissatsuSceneController
     {
         if(catalog==null||clipSkillPicker==null||!addingClip||Loading.IsRunning)return;
         int request=ticket;
-        clipSkillPicker.Open(catalog.Entries,pickerSkill?.Category??category,pickerSkill,
+        clipSkillPicker.Open(catalog.PreviewEntries,pickerSkill?.Category??category,pickerSkill,
             ()=>isActiveAndEnabled&&settings!=null&&addingClip&&request==ticket,
             entry=>{
                 pickerSkill=entry;clipAnimationDropdown?.SetValueWithoutNotify(0);

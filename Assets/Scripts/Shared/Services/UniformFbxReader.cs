@@ -22,31 +22,65 @@ internal sealed class UniformFbxReader
     internal sealed class Bone { internal string Name; internal Matrix4x4 Bind; }
     internal sealed class Part { internal string Name; internal Vector3[] Positions, Normals; internal Vector2[] Uv; internal int[,] Bones; internal float[,] Weights; }
     internal Bone[] Bones;
+    internal int[] Parents;
+    internal MotionKey[][] Samples;
     internal Part[] Parts;
     Dictionary<uint, Matrix4x4> ExportPose;
     [DllImport("UniformFbx", CallingConvention = CallingConvention.Cdecl)]
     static extern int uniform_fbx_read(byte[] data, UIntPtr size, out IntPtr output, out UIntPtr outputSize, StringBuilder error, UIntPtr errorSize);
     [DllImport("UniformFbx", CallingConvention = CallingConvention.Cdecl)] static extern void uniform_fbx_free(IntPtr data);
 
-    internal static UniformFbxReader Read(byte[] bytes)
+    [DllImport("UniformFbx", CallingConvention = CallingConvention.Cdecl)]
+    static extern int effect_fbx_read(byte[] data, UIntPtr size, out IntPtr output, out UIntPtr outputSize, StringBuilder error, UIntPtr errorSize);
+    internal static UniformFbxReader Read(byte[] bytes) => Read(bytes, false);
+    internal static UniformFbxReader ReadEffect(byte[] bytes) => Read(bytes, true);
+    [DllImport("UniformFbx", CallingConvention = CallingConvention.Cdecl)]
+    static extern int effect_fbx_motion(byte[] data, UIntPtr size, out IntPtr output, out UIntPtr outputSize, StringBuilder error, UIntPtr errorSize, int lastFrame);
+    internal static UniformFbxReader ReadEffectMotion(byte[] bytes, int lastFrame)
+    {
+        try { return Read(bytes, true, lastFrame); }
+        catch (EntryPointNotFoundException ex) {
+            bool chinese = Application.systemLanguage == SystemLanguage.ChineseTraditional ||
+                           Application.systemLanguage == SystemLanguage.ChineseSimplified;
+            string message = Application.isEditor
+                ? (chinese ? "Unity 仍載入舊版 UniformFbx.dll。請儲存工作，完整關閉並重開 Unity，再匯入 FBX。只停止播放無法更新 DLL。"
+                           : "Unity loaded an older UniformFbx.dll. Save your work and restart the Unity Editor before importing FBX. Stopping Play Mode alone cannot reload the DLL.")
+                : (chinese ? "請關閉編輯器，更新完整程式（含新版 UniformFbx.dll），再重新開啟。"
+                           : "Close the app and install the complete update including UniformFbx.dll before restarting.");
+            throw new InvalidOperationException(message, ex);
+        }
+    }
+    static UniformFbxReader Read(byte[] bytes, bool effect, int? lastFrame = null)
     {
         if (bytes.Length == 0 || bytes.Length > 64 * 1024 * 1024) throw new InvalidDataException("FBX must be between 1 byte and 64 MB.");
         var error = new StringBuilder(4096); IntPtr output = IntPtr.Zero;
         try {
-            if (uniform_fbx_read(bytes, (UIntPtr)bytes.Length, out output, out var size, error, (UIntPtr)4096) == 0) throw new InvalidDataException(error.ToString());
+            UIntPtr size;
+            int ok = lastFrame.HasValue ? effect_fbx_motion(bytes, (UIntPtr)bytes.Length, out output, out size, error, (UIntPtr)4096, lastFrame.Value)
+                   : effect ? effect_fbx_read(bytes, (UIntPtr)bytes.Length, out output, out size, error, (UIntPtr)4096)
+                            : uniform_fbx_read(bytes, (UIntPtr)bytes.Length, out output, out size, error, (UIntPtr)4096);
+            if (ok == 0) throw new InvalidDataException(error.ToString());
             if (size.ToUInt64() > 256 * 1024 * 1024) throw new InvalidDataException("FBX geometry exceeds memory limit.");
             byte[] packet = new byte[(int)size.ToUInt64()]; Marshal.Copy(output, packet, 0, packet.Length);
             using var stream = new MemoryStream(packet); using var reader = new BinaryReader(stream, Encoding.UTF8);
-            if (reader.ReadUInt32() != 0x31424655) throw new InvalidDataException("Unsupported FBX bridge version.");
+            uint version = reader.ReadUInt32();
+            bool rig = effect && version == 0x32424655;
+            if (!rig && version != 0x31424655) throw new InvalidDataException("Unsupported FBX bridge version.");
             int Count(int max) { int count = reader.ReadInt32(); if (count < 0 || count > max) throw new InvalidDataException("Invalid FBX element count."); return count; }
             string Name() { int length = Count(1024 * 1024); var data = reader.ReadBytes(length); if (data.Length != length) throw new EndOfStreamException(); return Encoding.UTF8.GetString(data); }
             Vector3 Vec3() => new Vector3(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
             var result = new UniformFbxReader { Bones = new Bone[Count(4096)] };
+            if (rig) result.Parents = new int[result.Bones.Length];
             result.ExportPose = ReadExportPose(bytes);
             for (int i = 0; i < result.Bones.Length; i++) {
                 var bone = new Bone { Name = Name() }; var matrix = new Matrix4x4();
                 for (int r = 0; r < 4; r++) for (int c = 0; c < 4; c++) matrix[r, c] = reader.ReadSingle();
                 bone.Bind = matrix; result.Bones[i] = bone;
+                if (rig) {
+                    int parent = reader.ReadInt32();
+                    if (parent < -1 || parent >= i) throw new InvalidDataException("Invalid effect FBX bone hierarchy.");
+                    result.Parents[i] = parent;
+                }
             }
             result.Parts = new Part[Count(256)];
             for (int i = 0; i < result.Parts.Length; i++) {
@@ -63,6 +97,21 @@ internal sealed class UniformFbxReader
                     for (int w = 0; w < 8; w++) part.Weights[v, w] /= total;
                 }
                 result.Parts[i] = part;
+            }
+            if (rig && lastFrame >= 0 && stream.Position < stream.Length) {
+                int count = Count(36001);
+                if (count == 0 || (long)count * result.Bones.Length * 40 != stream.Length - stream.Position)
+                    throw new InvalidDataException("Invalid FBX animation packet.");
+                result.Samples = result.Bones.Select(_ => new MotionKey[count]).ToArray();
+                for (int frame = 0; frame < count; frame++) foreach (var track in result.Samples) {
+                    var pos = Vec3();
+                    var scale = Vec3();
+                    var q = new Quaternion(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
+                    float norm = pos.sqrMagnitude + scale.sqrMagnitude + Quaternion.Dot(q, q);
+                    if (float.IsNaN(norm) || float.IsInfinity(norm) || Quaternion.Dot(q, q) < 1e-8f)
+                        throw new InvalidDataException("Invalid FBX animation transform.");
+                    track[frame] = new MotionKey { frame = frame, position = pos, scale = scale, rotation = q.normalized };
+                }
             }
             if (stream.Position != stream.Length || result.Parts.Length == 0) throw new InvalidDataException("Invalid FBX geometry packet.");
             return result;

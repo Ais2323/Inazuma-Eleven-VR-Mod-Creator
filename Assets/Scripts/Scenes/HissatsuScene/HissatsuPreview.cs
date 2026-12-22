@@ -231,7 +231,7 @@ internal sealed class HissatsuPreview : IDisposable
         // The current cut camera and actor attachment transforms must be final
         // before camera-facing geometry and particles are evaluated.
         foreach(var actor in actors.Values)actor.ApplyBillboards(camera);
-        foreach(var actor in actors.Values)actor.Particles?.Evaluate(cut.Name,elapsed,actor);
+        foreach(var pair in actors)pair.Value.Particles?.Evaluate(Motion(pair.Key,cut.Name)?.Name??cut.Name,elapsed,pair.Value);
     }
     public void Dispose(){if(Root!=null){Root.SetActive(false);CharacterManager.DestroyRuntimeObject(Root);}actors.Clear();motions.Clear();}
 }

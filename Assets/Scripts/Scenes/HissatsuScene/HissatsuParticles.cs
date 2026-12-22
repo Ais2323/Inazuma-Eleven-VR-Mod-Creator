@@ -10,7 +10,7 @@ using UnityEngine;
 // Restarting simulation makes reverse scrubbing independent of playback history.
 internal sealed class HissatsuParticles
 {
-    sealed class Emitter { internal string Node,Cut; internal ParticleSystem System; }
+    sealed class Emitter { internal string Node; internal string[] Cuts; internal ParticleSystem System; }
     readonly List<Emitter> emitters=new();
     internal HissatsuParticles(string path,Transform root,Func<string,Material> material)
     {
@@ -33,7 +33,18 @@ internal sealed class HissatsuParticles
             var renderer=go.GetComponent<ParticleSystemRenderer>();renderer.renderMode=ParticleSystemRenderMode.Billboard;
             if(!sections.TryGetValue("MATERIAL_INFO",out var info)||info.Values.Length<2)throw new InvalidDataException(path+": missing particle material");
             renderer.sharedMaterial=material(info.Text(1));
-            var cut=Regex.Match(node,@"(c\d{4})$");emitters.Add(new Emitter{Node=node,Cut=cut.Success?cut.Value:null,System=ps});
+            // MOTION_INFO starts with a counted list of triggering motions.
+            // The following list contains other motions and time offsets.
+            string[] cuts=null;
+            if(sections.TryGetValue("MOTION_INFO",out var motion)){
+                int count=checked((int)motion.Int(0));
+                if(count<0||count>=motion.Values.Length)throw new InvalidDataException(path+": invalid emitter motion count");
+                cuts=Enumerable.Range(1,count).Select(motion.Text).ToArray();
+            }else{
+                var cut=Regex.Match(node,@"(c\d{4})$");
+                if(cut.Success)cuts=new[]{cut.Value};
+            }
+            emitters.Add(new Emitter{Node=node,Cuts=cuts,System=ps});
         }
         foreach(var row in table.Rows){
             if(row.Name=="PARTICLE_INFO_BGN"){index++;sections.Clear();}
@@ -44,7 +55,7 @@ internal sealed class HissatsuParticles
     }
     internal void Evaluate(string cut,float elapsed,HissatsuActor actor)
     {
-        foreach(var emitter in emitters){bool visible=emitter.Cut==null||emitter.Cut==cut;emitter.System.gameObject.SetActive(visible);if(!visible)continue;
+        foreach(var emitter in emitters){bool visible=emitter.Cuts==null||emitter.Cuts.Length==0||emitter.Cuts.Contains(cut);emitter.System.gameObject.SetActive(visible);if(!visible)continue;
             var bone=actor.Bone(emitter.Node);emitter.System.transform.localPosition=bone.GetColumn(3);emitter.System.transform.localRotation=bone.rotation;
             emitter.System.Simulate(Mathf.Max(0,elapsed),false,true,true);emitter.System.Pause(false);
         }

@@ -7,7 +7,7 @@ using G4Runtime;
 
 internal sealed class HissatsuEvent
 {
-    internal sealed class Command { internal int Frame,Stage; internal uint Code; internal object[] Args; internal string Cut; internal string Text(int i)=>i<Args.Length?Args[i] as string:null; internal float Number(int i)=>i<Args.Length?Convert.ToSingle(Args[i]):0; }
+    internal sealed class Command { internal bool EffectList; internal int Frame,Stage; internal uint Code; internal object[] Args; internal string Cut; internal string Text(int i)=>i<Args.Length?Args[i] as string:null; internal float Number(int i)=>i<Args.Length?Convert.ToSingle(Args[i]):0; }
     internal sealed class Cut { internal string Name; internal int Start,End; }
     internal readonly List<Command> Commands=new();
     internal readonly List<Cut> Cuts=new();
@@ -22,7 +22,7 @@ internal sealed class HissatsuEvent
             if(!File.Exists(path)){if(required)throw new FileNotFoundException("Missing skill event",path);return;}
             var table=CfgTable.Read(File.ReadAllBytes(path),path);Command pending=null;string cut="";
             foreach(var row in table.Rows){
-                if(row.Name=="EVENT_COMMAND_HEADER"){pending=new Command{Frame=(int)row.Int(0),Code=row.UInt(1),Stage=(int)row.Int(2)};continue;}
+                if(row.Name=="EVENT_COMMAND_HEADER"){pending=new Command{EffectList=!required,Frame=(int)row.Int(0),Code=row.UInt(1),Stage=(int)row.Int(2)};continue;}
                 if(row.Name!="EVENT_COMMAND_ARGS"||pending==null)continue;
                 pending.Args=row.Values;
                 if(pending.Code==unchecked((uint)-50052350)&&row.Values.Length>=3){result.Cuts.Add(new Cut{Name=row.Text(0),Start=(int)row.Int(1),End=(int)row.Int(2)});}

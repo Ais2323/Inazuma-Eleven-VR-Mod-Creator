@@ -157,7 +157,7 @@ internal static class HissatsuFantasyExporter
                                 ??throw new InvalidDataException("Authored ball requires a native slot with a ball actor: "+skeleton.Name);
                         }
                         string authoredCut=null;
-                        yield return authored.CutSteps(token+"_"+suffix,local,authoredId,outputCut,clip,slot,value=>authoredCut=value,p=>Loading.UpdateProgress(35+(int)(55*(completed+p)/total)));
+                        yield return authored.CutSteps(token+"_"+suffix,local,authoredId,outputCut,clip,slot,value=>authoredCut=value,p=>Loading.UpdateProgress(35+(int)(55*(completed+p)/total)),skeleton);
                         animations.Append("  ").Append(authoredCut).Append(",\n");completed++;continue;
                     }
                     string from=clip.EventFor(native);var ev=HissatsuEvent.Read(from);
