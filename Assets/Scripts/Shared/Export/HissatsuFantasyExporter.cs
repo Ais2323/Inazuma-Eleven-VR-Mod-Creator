@@ -40,6 +40,27 @@ internal static class HissatsuFantasyExporter
         }
         return count;
     }
+    internal static string AuthoredSlot(HissatsuEvent template,string preferred,MotionMakerDocument motion)
+    {
+        // A GLB supplies poses, but the native cut must actually play each actor.
+        // A cut with only s01 is not a two-player cut.
+        var seats=MotionCast.Characters(motion).Select((actor,index)=>(actor,index))
+            .Where(pair=>pair.actor.Pose("",0).visible || pair.actor.tracks.Any(t=>t.bone=="" &&
+                t.keys.Any(k=>k.frame<motion.lengthFrames && k.visible)))
+            .Select(pair=>"_s"+pair.index.ToString("D2")+"_").ToArray();
+        bool ball=motion.objects.Any(o=>o.kind==MotionObjectKind.Ball);
+        bool Supports(string cut)
+        {
+            var actors=template.Commands.Where(c=>c.Code==HissatsuEvent.Motion && c.Text(1)==cut)
+                .Select(c=>c.Text(0)??"").ToArray();
+            return (!ball || actors.Any(a=>a.StartsWith("b000001",StringComparison.OrdinalIgnoreCase))) &&
+                seats.All(seat=>actors.Any(a=>a.StartsWith("c00",StringComparison.OrdinalIgnoreCase) && a.Contains(seat)));
+        }
+        if(Supports(preferred))return preferred;
+        var alternate=template.Cuts.LastOrDefault(c=>Supports(c.Name));
+        if(alternate!=null)return alternate.Name;
+        throw new InvalidDataException($"{template.Name} / {motion.name}: no native cut plays all required actors ({string.Join(", ",seats)}{(ball?" + ball":"")}).");
+    }
     internal static void Export(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace)
     { Drain(ExportSteps(documents,root,modNamespace)); }
     internal static void Drain(IEnumerator task){try{while(task.MoveNext())if(task.Current is IEnumerator child)Drain(child);}finally{(task as IDisposable)?.Dispose();}}
@@ -151,11 +172,7 @@ internal static class HissatsuFantasyExporter
                     if(clip.IsAuthored||clip.hasEffects){
                         var doc=clip.hasEffects?clip.effects.motion:clip.authoredMotion;
                         if(System.Text.RegularExpressions.Regex.Replace(doc.sourceEvent??"",@"_\d$","")==System.Text.RegularExpressions.Regex.Replace(skeleton.Name,@"_\d$","")&&skeleton.Cuts.Any(c=>c.Name==doc.sourceMotion))authoredSlot=doc.sourceMotion;
-                        string slot=authoredSlot;
-                        if(doc.objects.Any(o=>o.kind==MotionObjectKind.Ball)&&!skeleton.Commands.Any(c=>c.Code==HissatsuEvent.Motion&&c.Text(1)==slot&&(c.Text(0)??"").StartsWith("b000001",StringComparison.OrdinalIgnoreCase))){
-                            slot=skeleton.Cuts.LastOrDefault(cut=>skeleton.Commands.Any(c=>c.Code==HissatsuEvent.Motion&&c.Text(1)==cut.Name&&(c.Text(0)??"").StartsWith("b000001",StringComparison.OrdinalIgnoreCase)))?.Name
-                                ??throw new InvalidDataException("Authored ball requires a native slot with a ball actor: "+skeleton.Name);
-                        }
+                        string slot=AuthoredSlot(skeleton,authoredSlot,doc);
                         string authoredCut=null;
                         yield return authored.CutSteps(token+"_"+suffix,local,authoredId,outputCut,clip,slot,value=>authoredCut=value,p=>Loading.UpdateProgress(35+(int)(55*(completed+p)/total)),skeleton);
                         animations.Append("  ").Append(authoredCut).Append(",\n");completed++;continue;

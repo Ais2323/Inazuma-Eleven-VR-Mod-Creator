@@ -174,6 +174,7 @@ public sealed partial class HissatsuSceneController
         selectionLoading=true;playing=false;dragging=false;resumeAfterDrag=false;
         try{
         settings=JsonUtility.FromJson<HissatsuMakerDocument>(JsonUtility.ToJson(doc));infoLocale=UniformCatalog.Locale;
+        if(settings.info.Count==0)settings.info=HissatsuInfoCatalog.Read(entry).ToList();
         yield return PopulateCategory(entry.Category);
         yield return LoadSelection(entry,doc.alternateAnimation,++ticket);
         playing=false;position=0;EvaluateActive(0);UpdateControls();RefreshInfo();

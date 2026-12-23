@@ -14,6 +14,9 @@ internal sealed class HissatsuCatalog
     internal readonly List<Entry> PreviewEntries=new();
     internal HissatsuCatalog()
     {
+        // MergeScene can be opened directly, before the start screen sets the dump root.
+        if (string.IsNullOrWhiteSpace(DumpDataManager.CommonPath) && !DumpDataManager.ValidateSavedPath())
+            throw new InvalidDataException("Cannot load the skill catalog. Check the game data folder: " + DumpDataManager.LastError);
         string root=DumpDataManager.CommonPath,folder=Path.Combine(root,"gamedata","skill");
         var events=Directory.GetFiles(Path.Combine(root,"event_cfg","evt"),"*.cfg.bin")
             .Select(p=>Path.GetFileName(p).Replace(".cfg.bin","")).ToDictionary(n=>G4TextureParser.Crc32(n),n=>n);
