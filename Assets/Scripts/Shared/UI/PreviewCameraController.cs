@@ -11,6 +11,7 @@ public class PreviewCameraController : MonoBehaviour, IPointerDownHandler, IPoin
     public float zoomSpeed = 0.18f;
     public float minimumDistance = 0.25f;
     public float maximumDistance = 8f;
+    public bool allowPan;
 
     RawImage display;
     RectTransform view;
@@ -119,6 +120,14 @@ public class PreviewCameraController : MonoBehaviour, IPointerDownHandler, IPoin
 
     public void OnDrag(PointerEventData data)
     {
+        if (allowPan && initialized && data.button == PointerEventData.InputButton.Right && Contains(data))
+        {
+            float units = 2f * distance * Mathf.Tan(previewCamera.fieldOfView * Mathf.Deg2Rad * .5f)
+                / Mathf.Max(1, view.rect.height * canvas.scaleFactor);
+            fallbackCenter -= previewCamera.transform.TransformDirection(new Vector3(data.delta.x, data.delta.y, 0)) * units;
+            ApplyCamera();
+            return;
+        }
         if (!initialized || !dragging || data.button != PointerEventData.InputButton.Left || !Contains(data)) return;
         Vector2 size = view.rect.size;
         float scale = canvas != null ? canvas.scaleFactor : 1f;

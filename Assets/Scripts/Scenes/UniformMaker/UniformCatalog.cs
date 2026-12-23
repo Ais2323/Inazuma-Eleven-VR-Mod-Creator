@@ -31,6 +31,8 @@ internal sealed class UniformCatalog
     internal readonly List<ModelOption> ClothesOptions = new(), ArmbandOptions = new(), GloveOptions = new(), SkinOptions = new(), NumberOptions = new(), NameOptions = new();
 
     internal readonly List<Entry> Entries = new();
+    internal readonly Dictionary<uint,uint> ShoeTextIds = new();
+    internal readonly Dictionary<uint,uint> KitShoeTextIds = new();
     internal readonly CfgTable.Row Body;
     readonly CfgTable bodyModels;
     readonly CfgTable parts;
@@ -99,6 +101,21 @@ internal sealed class UniformCatalog
         for (int i = 0; i < uniforms.Count; i++) byId[config.U32(uniforms.Row(i))] = uniforms.Row(i);
         string itemPath = CharacterIdentityCatalog.Find(Path.Combine(root, "gamedata", "item"), "item_config_");
         var items = CfgTable.Read(File.ReadAllBytes(itemPath), itemPath);
+        // Equipment refers to the uniform record, not directly to a shoe model.
+        foreach (var item in items.Rows.Where(r => r.Name == "ITEM_SHOES_INFO" && r.Values.Length > 18))
+        {
+            if (!byId.TryGetValue(item.UInt(18), out int row)) continue;
+            uint reference = config.U32(row + 4);
+            for (int j = 0; j < (reference >> 16); j++)
+            {
+                int model = models.Row((int)(reference & 0xffff) + j);
+                foreach (string field in new[] { "shoesFielderModelIdCrc", "shoesKeeperModelIdCrc" })
+                {
+                    uint shoe = config.U32(model + models.Field(field));
+                    if (shoe != 0) ShoeTextIds.TryAdd(shoe, item.UInt(2));
+                }
+            }
+        }
         var seen = new HashSet<uint>();
         foreach (var item in items.Rows.Where(r => r.Name == "ITEM_FASHION_INFO"))
         {
@@ -111,6 +128,11 @@ internal sealed class UniformCatalog
             {
                 int model = models.Row(first + j), type = config.Byte(model + 92);
                 if (type > 1) continue;
+                foreach (string field in new[] { "shoesFielderModelIdCrc", "shoesKeeperModelIdCrc" })
+                {
+                    uint shoe = config.U32(model + models.Field(field));
+                    if (shoe != 0) KitShoeTextIds.TryAdd(shoe, entry.TextId);
+                }
                 for (int role = 0; role < 2; role++) entry.Models[type, role] = config.U32(model + role * 4);
                 entry.Gloves[type] = config.U32(model + models.Field("gloveModelIdCrc"));
                 entry.LocksEquipmentShoes |= config.Byte(model + models.Field("shoesModelIdLocked")) != 0;
@@ -121,6 +143,9 @@ internal sealed class UniformCatalog
     }
 
     internal string Name(Entry entry, string locale)
+        => ItemName(entry.TextId, locale) ?? entry.Key;
+
+    internal string ItemName(uint textId, string locale)
     {
         if (!names.TryGetValue(locale, out var lookup))
         {
@@ -131,7 +156,7 @@ internal sealed class UniformCatalog
                 .GroupBy(r => r.UInt(0)).ToDictionary(g => g.Key, g => g.First().Text(5));
             names.Add(locale, lookup);
         }
-        return lookup.TryGetValue(entry.TextId, out string name) && !string.IsNullOrWhiteSpace(name) ? name : entry.Key;
+        return lookup.TryGetValue(textId, out string name) && !string.IsNullOrWhiteSpace(name) ? name : null;
     }
 
     internal CfgTable.Row BodyForType(int type, int gender = 0) => type >= 1 && type <= 8 &&

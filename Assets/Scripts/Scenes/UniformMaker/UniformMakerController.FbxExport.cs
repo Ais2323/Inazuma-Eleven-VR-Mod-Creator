@@ -18,6 +18,7 @@ public sealed partial class UniformMakerController
         internal string Path;
         internal UniformPartKind Kind;
         internal int Slot;
+        internal bool Shoes;
     }
     readonly Dictionary<MeshFilter, ExportMeshSource> exportMeshSources = new();
 
@@ -57,6 +58,11 @@ public sealed partial class UniformMakerController
         string textureFolder = Path.GetFileNameWithoutExtension(path) + "_Textures";
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var scene = CaptureSelectedFbx(textureFolder, files, kind);
+        WriteScene(path, scene, files);
+    }
+
+    internal static void WriteScene(string path, BinaryFbxExporter.Scene scene, Dictionary<string, byte[]> files)
+    {
         if (scene.Meshes.Count == 0) throw new InvalidOperationException("No visible model in the selected part.");
         byte[] fbx = BinaryFbxExporter.Encode(scene);
         // Validate the emitted binary through the same importer used by players.
@@ -83,7 +89,7 @@ public sealed partial class UniformMakerController
     BinaryFbxExporter.Scene CaptureOutfitFbx(string textureFolder, Dictionary<string, byte[]> files)
         => CaptureSelectedFbx(textureFolder, files, null);
 
-    BinaryFbxExporter.Scene CaptureSelectedFbx(string textureFolder, Dictionary<string, byte[]> files, UniformPartKind? selectedKind)
+    BinaryFbxExporter.Scene CaptureSelectedFbx(string textureFolder, Dictionary<string, byte[]> files, UniformPartKind? selectedKind, bool fullBody = false)
     {
         var rig = NativeBodyShape.Skeleton(CurrentBody);
         var mirror = Matrix4x4.Scale(new Vector3(1, 1, -1));
@@ -94,7 +100,7 @@ public sealed partial class UniformMakerController
         };
         var parsed = new Dictionary<string, G4ModelParser.Model>();
         var materials = new Dictionary<Material, int>();
-        var texturePaths = new Dictionary<Texture, string>();
+        var texturePaths = new Dictionary<(Texture,Material), string>();
         var textureContents = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var pair in exportMeshSources) {
             var filter = pair.Key;
@@ -104,7 +110,7 @@ public sealed partial class UniformMakerController
             string sourceKey = source.Kind + "/" + source.Path;
             if (!parsed.TryGetValue(sourceKey, out var native)) {
                 string modelPath = Path.Combine(DumpDataManager.CommonPath, "chr", source.Path);
-                var imported = BuildPartFbx(source.Path, source.Kind);
+                var imported = source.Shoes ? null : BuildPartFbx(source.Path, source.Kind);
                 native = G4ModelParser.Parse(imported?.Metadata ?? File.ReadAllBytes(modelPath),
                     imported?.Geometry ?? File.ReadAllBytes(Path.ChangeExtension(modelPath, ".g4mg")), modelPath);
                 parsed.Add(sourceKey, native);
@@ -112,23 +118,24 @@ public sealed partial class UniformMakerController
             var part = native.Parts.Single(p => p.SourceMeshIndex == source.Slot);
             UniformPartKind kind = source.Kind;
             if (kind == UniformPartKind.Upper && UniformFbxWriter.MatchesPart(native, source.Slot, UniformPartKind.Lower)) kind = UniformPartKind.Lower;
-            if (selectedKind.HasValue ? kind != selectedKind.Value : kind != UniformPartKind.Upper && kind != UniformPartKind.Lower) continue;
+            if (!fullBody && (selectedKind.HasValue ? kind != selectedKind.Value : kind != UniformPartKind.Upper && kind != UniformPartKind.Lower)) continue;
+            string label = source.Shoes ? "Shoes" : kind.ToString();
             var mesh = filter.sharedMesh;
             var material = renderer.sharedMaterial;
             if (!materials.TryGetValue(material, out int materialIndex)) {
                 materialIndex = scene.Materials.Count;
                 materials.Add(material, materialIndex);
                 scene.Materials.Add(new BinaryFbxExporter.Surface {
-                    Name = kind + "_" + material.name,
+                    Name = label + "_" + material.name,
                     UvScale = material.mainTextureScale, UvOffset = material.mainTextureOffset,
-                    Color = material.HasProperty("_WholeSkin") && material.GetFloat("_WholeSkin") > .5f ? SelectedSkinColor : Color.white,
+                    Color = (!fullBody || material.mainTexture == null) && material.HasProperty("_WholeSkin") && material.GetFloat("_WholeSkin") > .5f ? SelectedSkinColor : Color.white,
                     Diffuse = TexturePath(material, "_MainTex"), Oc = TexturePath(material, "_OcTex"),
                     Mask = TexturePath(material, "_MskTex"), Spm = TexturePath(material, "_SpmTex")
                 });
             }
             Matrix4x4 transform = model.transform.worldToLocalMatrix * filter.transform.localToWorldMatrix;
             var geometry = new BinaryFbxExporter.Geometry {
-                Name = kind + "__" + Path.GetFileNameWithoutExtension(source.Path) + "_" + source.Slot,
+                Name = label + "__" + Path.GetFileNameWithoutExtension(source.Path) + "_" + source.Slot,
                 Positions = mesh.vertices.Select(transform.MultiplyPoint3x4).ToArray(),
                 Normals = mesh.normals.Select(transform.inverse.transpose.MultiplyVector).Select(n => n.normalized).ToArray(),
                 Uv = mesh.uv,
@@ -152,23 +159,28 @@ public sealed partial class UniformMakerController
             }
             scene.Meshes.Add(geometry);
         }
+        if (fullBody) AppendHead(scene, TexturePath);
         return scene;
 
         string TexturePath(Material material, string property)
         {
             Texture texture = material.HasProperty(property) ? material.GetTexture(property) : null;
             if (texture == null) return null;
-            if (texturePaths.TryGetValue(texture, out string existing)) return existing;
-            byte[] png = UniformTextureCodec.ToPng(texture, property != "_MainTex");
+            bool tint = fullBody && property == "_MainTex" &&
+                ((material.HasProperty("_WholeSkin") && material.GetFloat("_WholeSkin") > .5f) ||
+                 (material.HasProperty("_HasMsk") && material.GetFloat("_HasMsk") > .5f));
+            var key = (texture, tint ? material : null);
+            if (texturePaths.TryGetValue(key, out string existing)) return existing;
+            byte[] png = tint ? BakeFullBodySkin(texture, material) : UniformTextureCodec.ToPng(texture, property != "_MainTex");
             string digest;
             using (var hash = SHA256.Create()) digest = BitConverter.ToString(hash.ComputeHash(png)).Replace("-", "").ToLowerInvariant();
-            if (textureContents.TryGetValue(digest, out existing)) { texturePaths.Add(texture, existing); return existing; }
+            if (textureContents.TryGetValue(digest, out existing)) { texturePaths.Add(key, existing); return existing; }
             string name = Path.GetFileNameWithoutExtension(texture.name);
             name = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
             if (string.IsNullOrEmpty(name)) name = "Texture";
             string relative = textureFolder + "/" + name + "_" + digest.Substring(0, 20) + ".png";
             textureContents.Add(digest, relative);
-            files[relative] = png; texturePaths.Add(texture, relative);
+            files[relative] = png; texturePaths.Add(key, relative);
             return relative;
         }
     }

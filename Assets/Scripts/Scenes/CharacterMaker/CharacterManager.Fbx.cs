@@ -57,6 +57,9 @@ public partial class CharacterManager
             doc.textures.Add(new CharacterMakerTexture {option=partOption,sourceId=entry.Value.SourceId,role=entry.Value.Role,
                 avatarAtlasVersion=entry.Value.AvatarAtlasVersion,ddsBase64=Convert.ToBase64String(entry.Value.Dds)});
         }
+        return BuildFullHead(doc);
+    }
+    internal static RawHeadAsset BuildFullHead(CharacterMakerDocument doc) {
         var built=new CharacterMakerBatchExporter().Build(doc);
         var asset=RawHeadAsset.Read(DumpDataManager.CommonPath,DumpDataManager.Dx11Path,built.TargetRelativePath,System.Threading.CancellationToken.None,built.Metadata,built.Geometry);
         asset.TextureContainer=built.Textures;asset.Textures.Clear();asset.Textures.AddRange(RawTexture.Read(built.Textures,"Complete head FBX"));

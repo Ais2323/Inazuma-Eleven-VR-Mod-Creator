@@ -84,7 +84,9 @@ public sealed partial class UniformMakerController
         doc.Validate(); return doc;
     }
 
-    internal void RestoreDocument(UniformMakerDocument doc)
+    internal void RestoreDocument(UniformMakerDocument doc) => RestoreDocument(doc, false);
+
+    void RestoreDocument(UniformMakerDocument doc, bool dataOnly)
     {
         doc.Validate(); shareAwayModels = doc.shareAwayModels;
         if (catalog == null) throw new InvalidOperationException("Uniform data is not loaded.");
@@ -135,6 +137,7 @@ public sealed partial class UniformMakerController
         gender = doc.gender == 0 ? (bodyType == 2 ? 2 : 1) : doc.gender;
         if (catalog.BodyForType(bodyType, gender) == null) bodyType = gender == 2 ? 2 : 1;
         isNewUniform = doc.isNewUniform; newUniformKey = doc.newUniformKey;
+        if (dataOnly) return;
         RestoreUniformInfo(doc);
         if (freeShopToggle != null) freeShopToggle.SetIsOnWithoutNotify(doc.freeInShop);
         collar = doc.collar; sleeve = doc.sleeve; hem = doc.hem; chestSize = doc.chestSize; uniformNumber = doc.number;

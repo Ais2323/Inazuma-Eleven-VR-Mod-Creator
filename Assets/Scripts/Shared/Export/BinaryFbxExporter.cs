@@ -64,6 +64,12 @@ internal static class BinaryFbxExporter
         header.Add("FBXVersion", 7400);
         header.Add("EncryptionType", 0);
         header.Add("Creator", ArmatureName);
+        // Unity's FBX importer requires both top-level records. Keep the
+        // deterministic timestamp and binary ID paired with the fixed footer.
+        var fileId = new Node("FileId", new byte[] {
+            0x28, 0xb3, 0x2a, 0xeb, 0xb6, 0x24, 0xcc, 0xc2,
+            0xbf, 0xc8, 0xb0, 0x2a, 0xa9, 0x2b, 0xfc, 0xf1 });
+        var creationTime = new Node("CreationTime", "1970-01-01 10:00:00:000");
         var settings = new Node("GlobalSettings");
         settings.Add("Version", 1000);
         var global = settings.Add("Properties70");
@@ -217,7 +223,7 @@ internal static class BinaryFbxExporter
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
         writer.Write(Encoding.ASCII.GetBytes("Kaydara FBX Binary  \0\x1a\0")); writer.Write(7400);
-        foreach (var node in new[] { header, settings, documents, new Node("References"), definitions, objects, connections, new Node("Takes") }) WriteNode(writer, node);
+        foreach (var node in new[] { header, fileId, creationTime, settings, documents, new Node("References"), definitions, objects, connections, new Node("Takes") }) WriteNode(writer, node);
         writer.Write(new byte[13]);
         writer.Write(new byte[] { 0xfa, 0xbc, 0xab, 0x09, 0xd0, 0xc8, 0xd4, 0x66, 0xb1, 0x76, 0xfb, 0x83, 0x1c, 0xf7, 0x26, 0x7e });
         writer.Write(0); writer.Write(new byte[16 - stream.Position % 16]); writer.Write(7400); writer.Write(new byte[120]);
@@ -290,6 +296,7 @@ internal static class BinaryFbxExporter
             case long number: writer.Write((byte)'L'); writer.Write(number); break;
             case double number: writer.Write((byte)'D'); writer.Write(number); break;
             case bool boolean: writer.Write((byte)'C'); writer.Write(boolean); break;
+            case byte[] raw: writer.Write((byte)'R'); writer.Write(raw.Length); writer.Write(raw); break;
             case string text:
                 writer.Write((byte)'S'); byte[] bytes = Encoding.UTF8.GetBytes(text); writer.Write(bytes.Length); writer.Write(bytes); break;
             case int[] numbers:

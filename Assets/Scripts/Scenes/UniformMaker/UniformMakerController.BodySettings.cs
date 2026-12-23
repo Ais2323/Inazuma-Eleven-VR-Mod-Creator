@@ -36,7 +36,7 @@ public sealed partial class UniformMakerController
     int bodyType = 1, gender = 1, collar, sleeve, hem, chestSize = -1;
     Color appliedSkinColor;
     CfgTable.Row CurrentBody => copyContextBody ?? catalog?.BodyForType(bodyType, gender);
-    Color SelectedSkinColor => skinColor != null ? skinColor.color : new Color32(255, 228, 208, 255);
+    Color SelectedSkinColor => exportSkin ?? (skinColor != null ? skinColor.color : new Color32(255, 228, 208, 255));
 
     void InitializeBodySettings()
     {

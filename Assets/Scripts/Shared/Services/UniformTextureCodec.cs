@@ -9,14 +9,16 @@ using UnityEngine;
 
 internal static class UniformTextureCodec
 {
-    internal static byte[] ToPng(Texture source, bool linear)
+    internal static byte[] ToPng(Texture source, bool linear, Material bake = null)
     {
         var previous = RenderTexture.active;
         var target = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32,
             linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
         Texture2D readable = null;
         try {
-            Graphics.Blit(source, target); RenderTexture.active = target;
+            if (bake == null) Graphics.Blit(source, target);
+            else Graphics.Blit(source, target, bake);
+            RenderTexture.active = target;
             readable = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false, linear);
             readable.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0);
             var pixels = readable.GetPixels32();

@@ -271,12 +271,14 @@ public sealed partial class UniformMakerController : MonoBehaviour
                 Vector3 point = rig.Bind[bone].MultiplyPoint3x4(Vector3.zero);
                 neck = model.transform.TransformPoint(new Vector3(point.x, point.y, -point.z));
             }
+            if (exportSkin.HasValue) return;
             preview.fallbackCenter = neck;
             if (!framed) { preview.FrameBounds(bounds); framed = true; }
         }
         catch (Exception error)
         {
             ClearPreview();
+            if (exportSkin.HasValue) throw;
             AppLog.Error("[UniformMaker] " + catalog.Entries[selected].Key + " / " + outfit.Uniform + ": " + error, this);
         }
     }

@@ -32,6 +32,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/EffectScene.unity
     guid: a25ce97d74c64174585e9910c1ba5a90
+  - enabled: 1
+    path: Assets/Scenes/CharacterExportScene.unity
+    guid: e25fb97065714655adf34b1e6bc7aa47
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 289c1b55c9541489481df5cc06664110, type: 3}
   m_UseUCBPForAssetBundles: 0
