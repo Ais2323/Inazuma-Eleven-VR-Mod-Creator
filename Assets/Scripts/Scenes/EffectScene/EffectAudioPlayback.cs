@@ -60,9 +60,16 @@ internal sealed class EffectAudioPlayback:IDisposable {
   Cleanup();if(!playing){if(wasPlaying)Stop();return;}
   bool start=!wasPlaying||seconds<previous;float from=start?seconds-.0001f:previous;wasPlaying=true;previous=seconds;
   var timeline=spans.ToArray();float end=timeline.Select(s=>s.start+s.duration).DefaultIfEmpty(seconds).Max();
+  var heard=new HashSet<(int frame,int seat,string cue)>();
   foreach(var span in timeline){if(span.doc==null)continue;foreach(var layer in span.doc.audio??new List<EffectAudioLayer>()){
    if(!layer.enabled||!span.includeTechniqueShouts&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
    foreach(var key in Due(layer.events,(from-span.start)*60,(seconds-span.start)*60)){float at=span.start+key.frame/60f;if(key.frame>span.doc.lengthFrames||key.frame/60f>=span.duration)continue;
+    if(layer.shout&&!layer.characterShout){
+     foreach(int seat in EffectAudioCatalog.Speakers(layer,span.doc))
+      if(heard.Add((Mathf.RoundToInt(at*60),seat,EffectAudioCatalog.VoiceCue(layer,span.doc,span.technique))))
+       Play(layer,span.doc,Math.Max(0,seconds-at),Math.Max(0,end-seconds),seat,span.technique);
+     continue;
+    }
     PlayCast(layer,span.doc,Math.Max(0,seconds-at),Math.Max(0,(layer.shout?end:span.start+span.duration)-seconds),span.technique);
    }
   }}
@@ -78,6 +85,7 @@ internal sealed class EffectAudioPlayback:IDisposable {
    // Resolve Unity/editor data before entering the worker thread.
    string bank=layer.shout?EffectAudioCatalog.VoiceBank(doc,seat):EffectAudioCatalog.BankPath(layer.bank);
    string cue=layer.shout?EffectAudioCatalog.VoiceCue(layer,doc,technique):layer.cue;
+   if(string.IsNullOrEmpty(bank))return;
    string key=bank+"|"+cue;if(missing.Contains(key))return;
    if(!cache.TryGetValue(key,out var data)){
     data=await Task.Run(()=>EffectAudioSamples.Decode(bank,cue,token),token);

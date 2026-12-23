@@ -28,7 +28,7 @@ internal sealed partial class EffectRuntime {
    yield return null;
   }
  }
- void EvaluateFbx(float frame,MotionMakerDocument doc){foreach(var model in customs.Values)model.Root.SetActive(false);foreach(var layer in doc.effects.Where(l=>l.IsCustom)){if(!customs.TryGetValue(layer.id,out var model))continue;var obj=doc.objects.First(o=>o.id==layer.id);var key=obj.Pose("",frame);model.Root.transform.SetPositionAndRotation(key.position,key.rotation);model.Root.transform.localScale=key.scale;model.Renderer.enabled=true;model.Root.SetActive(key.visible&&frame>=layer.startFrame&&frame<=layer.endFrame);bases[layer.id]=Matrix4x4.identity;worlds[layer.id]=model.Root.transform.localToWorldMatrix;if(model.Joints!=null)PoseSkin(model,obj,frame);ApplyColors(layer,frame);}}
+ void EvaluateFbx(float frame,MotionMakerDocument doc){foreach(var model in customs.Values)model.Root.SetActive(false);foreach(var layer in doc.effects.Where(l=>l.IsCustom&&!l.trimmedOut)){if(!customs.TryGetValue(layer.id,out var model))continue;var obj=doc.objects.First(o=>o.id==layer.id);var key=obj.Pose("",frame);model.Root.transform.SetPositionAndRotation(key.position,key.rotation);model.Root.transform.localScale=key.scale;model.Renderer.enabled=true;model.Root.SetActive(key.visible&&frame>=layer.startFrame&&frame<=layer.endFrame);bases[layer.id]=Matrix4x4.identity;worlds[layer.id]=model.Root.transform.localToWorldMatrix;if(model.Joints!=null)PoseSkin(model,obj,frame);ApplyColors(layer,frame);}}
  static void EnsureSkeleton(MotionObject obj,MotionBone[] skeleton){
   if(obj.bones.Count==0)obj.bones.AddRange(skeleton);
   else if(!obj.bones.Select(b=>b.name).SequenceEqual(skeleton.Select(b=>b.name)))

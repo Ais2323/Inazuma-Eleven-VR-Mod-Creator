@@ -22,14 +22,22 @@ public sealed partial class EffectSceneController {
   var rect=audioPanel.GetComponent<RectTransform>();rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=Vector2.zero;rect.offsetMax=Vector2.zero;audioPanel.GetComponent<Image>().color=new Color(.12f,.12f,.12f,1);
   AudioLabel("AudioTitle",8);audioName=AudioInput(34);audioName.onEndEdit.AddListener(value=>{if(SelectedAudio!=null)editor.ChangeEffects(()=>editor.Selected.name=value);});
   audioKind=Instantiate(cutDropdown,audioPanel.transform,false);DisableAudioLocalization(audioKind.gameObject);audioKind.onValueChanged=new Dropdown.DropdownEvent();AudioRect(audioKind.GetComponent<RectTransform>(),8,70,304,30);audioKind.ClearOptions();audioKind.AddOptions(new[]{T("AudioSound"),T("AudioShout"),T("AudioCharacterShout")}.ToList());
-  audioKind.onValueChanged.AddListener(value=>{if(audioRefreshing||SelectedAudio==null)return;if(value==0&&SelectedAudio.shout){OpenAudio(SelectedAudio.id);return;}EditAudio(()=>{SelectedAudio.shout=value>0;SelectedAudio.characterShout=value==2;SelectedAudio.cue=value==2?"sp050":null;SelectedAudio.techniquePart=0;SelectedAudio.nativeSeat=-1;SelectedAudio.speakerId=value>0?MotionCast.Characters(editor.Document).FirstOrDefault()?.id:null;SelectedAudio.trimStart=SelectedAudio.trimEnd=0;});});
+  audioKind.onValueChanged.AddListener(value=>{if(audioRefreshing||SelectedAudio==null)return;if(value==0&&SelectedAudio.shout){OpenAudio(SelectedAudio.id);return;}EditAudio(()=>{SelectedAudio.shout=value>0;SelectedAudio.characterShout=value==2;SelectedAudio.cue=value==2?"sp050":null;SelectedAudio.techniquePart=0;SelectedAudio.nativeSeat=-1;SelectedAudio.speakerId=value==2?MotionCast.Characters(editor.Document).FirstOrDefault()?.id:null;SelectedAudio.trimStart=SelectedAudio.trimEnd=0;});});
   audioSource=AudioLabel("AudioSource",110);audioChoose=AudioButton("AudioChoose",154,()=>OpenAudio(SelectedAudio?.id));
   audioVoiceSearch=AudioInput(198);audioVoiceSearch.SetTextWithoutNotify("");if(audioVoiceSearch.placeholder is Text placeholder)placeholder.text=T("AudioVoiceSearch");audioVoiceSearch.onValueChanged.AddListener(_=>RefreshVoiceChoices());
   audioShoutCue=Instantiate(cutDropdown,audioPanel.transform,false);DisableAudioLocalization(audioShoutCue.gameObject);audioShoutCue.onValueChanged=new Dropdown.DropdownEvent();AudioRect(audioShoutCue.GetComponent<RectTransform>(),8,234,304,30);audioShoutCue.ClearOptions();audioShoutCue.onValueChanged.AddListener(value=>{if(!audioRefreshing&&SelectedAudio?.characterShout==true&&value>=0&&value<voiceChoices.Count)EditAudio(()=>SelectedAudio.cue=voiceChoices[value]);});
   audioTechniquePartLabel=AudioLabel("AudioTechniquePart",194);audioTechniquePart=Instantiate(cutDropdown,audioPanel.transform,false);DisableAudioLocalization(audioTechniquePart.gameObject);audioTechniquePart.onValueChanged=new Dropdown.DropdownEvent();AudioRect(audioTechniquePart.GetComponent<RectTransform>(),8,216,304,28);audioTechniquePart.ClearOptions();audioTechniquePart.AddOptions(new[]{T("AudioTechniqueFull"),T("AudioTechniqueUpper"),T("AudioTechniqueLower")}.ToList());
   audioTechniquePart.onValueChanged.AddListener(value=>{if(audioRefreshing||SelectedAudio?.shout!=true||SelectedAudio.characterShout)return;EditAudio(()=>{SelectedAudio.techniquePart=value;SelectedAudio.cue=EffectAudioCatalog.VoiceBase(SelectedAudio.cue);});});
   audioSpeakerLabel=AudioLabel("AudioSpeaker",194);audioSpeaker=Instantiate(cutDropdown,audioPanel.transform,false);DisableAudioLocalization(audioSpeaker.gameObject);audioSpeaker.onValueChanged=new Dropdown.DropdownEvent();AudioRect(audioSpeaker.GetComponent<RectTransform>(),8,216,304,28);
-  audioSpeaker.onValueChanged.AddListener(index=>{if(audioRefreshing||SelectedAudio==null||index<0||index>=audioSpeakerIds.Count)return;EditAudio(()=>{SelectedAudio.speakerId=audioSpeakerIds[index];SelectedAudio.nativeSeat=-1;});});
+  audioSpeaker.onValueChanged.AddListener(index=>{
+   var layer=SelectedAudio;
+   if(audioRefreshing||layer==null||!layer.shout||index<0)return;
+   if(!layer.characterShout){
+    EditAudio(()=>layer.techniqueSpeakers=(TechniqueSpeakers)index);
+   }else if(index<audioSpeakerIds.Count){
+    EditAudio(()=>{layer.speakerId=audioSpeakerIds[index];layer.nativeSeat=-1;});
+   }
+  });
   audioSettingLabels.Add(AudioLabel("AudioVolume",194));audioVolume=AudioInput(216);audioSettingLabels.Add(AudioLabel("AudioTrimStart",254));audioTrimStart=AudioInput(276);audioSettingLabels.Add(AudioLabel("AudioTrimEnd",314));audioTrimEnd=AudioInput(336);
   audioVolume.onEndEdit.AddListener(value=>AudioNumber(value,0));audioTrimStart.onEndEdit.AddListener(value=>AudioNumber(value,1));audioTrimEnd.onEndEdit.AddListener(value=>AudioNumber(value,2));
   audioFrameLabel=AudioLabel("AudioTriggerFrame",366);audioFrame=AudioInput(366);audioFrame.onEndEdit.AddListener(value=>{if(int.TryParse(value,out int at)&&at>=0&&at<editor.Document.lengthFrames)editor.SetAudioTriggerFrame(at);else RefreshAudioInspector();});audioFrames=AudioLabel("AudioTriggerFrames",398);audioFrames.fontSize=14;
@@ -57,8 +65,8 @@ public sealed partial class EffectSceneController {
  }
  void AddAudio(EffectAudioLayer layer,string label){
   string id=replaceAudioId;editor.ChangeEffects(()=>{editor.Document.audioEdited=true;var old=editor.Document.audio.FirstOrDefault(a=>a.id==id);
-   if(old!=null){layer.id=old.id;layer.events=old.events;layer.speakerId=old.speakerId;layer.nativeSeat=old.nativeSeat;layer.enabled=old.enabled;layer.volume=old.volume;editor.Document.audio[editor.Document.audio.IndexOf(old)]=layer;editor.Document.objects.First(o=>o.id==id).name=label;}
-   else {if(layer.shout)layer.speakerId=MotionCast.Characters(editor.Document).FirstOrDefault()?.id;id=EffectAudioCatalog.Add(editor.Document,layer,editor.Frame,label).id;}
+   if(old!=null){layer.id=old.id;layer.events=old.events;layer.techniqueSpeakers=old.techniqueSpeakers;layer.speakerId=old.speakerId;layer.nativeSeat=old.nativeSeat;layer.enabled=old.enabled;layer.volume=old.volume;editor.Document.audio[editor.Document.audio.IndexOf(old)]=layer;editor.Document.objects.First(o=>o.id==id).name=label;}
+   else {if(layer.characterShout)layer.speakerId=MotionCast.Characters(editor.Document).FirstOrDefault()?.id;id=EffectAudioCatalog.Add(editor.Document,layer,editor.Frame,label).id;}
   });audioBrowsing=false;addPanel.SetActive(false);editor.Select(id);
  }
  string CharacterVoiceLabel(string cue){
@@ -84,9 +92,13 @@ public sealed partial class EffectSceneController {
   bool technique=layer.shout&&!layer.characterShout;audioTechniquePart.gameObject.SetActive(technique);audioTechniquePartLabel.gameObject.SetActive(technique);if(technique)audioTechniquePart.SetValueWithoutNotify(layer.techniquePart>0?layer.techniquePart:EffectAudioCatalog.VoicePart(layer.cue));
   audioVoiceSearch.gameObject.SetActive(layer.characterShout);audioShoutCue.gameObject.SetActive(layer.characterShout);if(layer.characterShout)RefreshVoiceChoices();
   foreach(var label in audioSettingLabels)label.gameObject.SetActive(!layer.shout);foreach(var input in new[]{audioVolume,audioTrimStart,audioTrimEnd})input.gameObject.SetActive(!layer.shout);
-  var cast=MotionCast.Characters(editor.Document);bool showSpeaker=layer.shout&&(cast.Length>1||!string.IsNullOrEmpty(layer.speakerId)&&!cast.Any(p=>p.id==layer.speakerId));
+  var cast=MotionCast.Characters(editor.Document);bool showSpeaker=technique||layer.characterShout&&(cast.Length>1||!string.IsNullOrEmpty(layer.speakerId)&&!cast.Any(p=>p.id==layer.speakerId));
   audioSpeaker.gameObject.SetActive(showSpeaker);audioSpeakerLabel.gameObject.SetActive(showSpeaker);
-  if(showSpeaker){
+  if(technique){
+   audioSpeaker.ClearOptions();
+   audioSpeaker.AddOptions(new List<string>{T("AudioTogether"),T("AudioInitiatorOnly"),T("AudioPartnersOnly")});
+   audioSpeaker.SetValueWithoutNotify((int)layer.techniqueSpeakers);
+  }else if(showSpeaker){
    audioSpeakerIds.Clear();audioSpeakerIds.Add("");var options=new List<string>{T("AudioAllSpeakers")};foreach(var person in cast.Take(4)){audioSpeakerIds.Add(person.id);options.Add(person.name+" / "+person.characterId);}
    string selectedSpeaker=layer.speakerId;if(string.IsNullOrEmpty(selectedSpeaker)&&layer.nativeSeat>=0&&layer.nativeSeat<cast.Length)selectedSpeaker=cast[layer.nativeSeat].id;
    if(!string.IsNullOrEmpty(selectedSpeaker)&&!audioSpeakerIds.Contains(selectedSpeaker)){audioSpeakerIds.Add(selectedSpeaker);options.Add(T("AudioMissingSpeaker"));}

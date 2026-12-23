@@ -60,12 +60,14 @@ internal static class HissatsuSourceEffects {
   var selected=new List<Command>();
   var scoped=commands.Where(c=>actors.Contains(c.Actor)).OrderBy(c=>c.Frame).ToArray();
   selected.AddRange(scoped.Where(c=>c.Code==HissatsuEvent.Model||c.Code==HissatsuEvent.Actor));
-  selected.AddRange(scoped.Where(c=>c.Code!=HissatsuEvent.Model&&c.Code!=HissatsuEvent.Actor&&c.Frame<doc.sourceStart).GroupBy(c=>(c.Actor,c.Code)).Select(g=>g.Last()));
-  selected.AddRange(scoped.Where(c=>c.Code!=HissatsuEvent.Model&&c.Code!=HissatsuEvent.Actor&&c.Frame>=doc.sourceStart&&c.Frame<doc.sourceEnd));
+  int Relative(Command c)=>MotionTimeEdit.CommandFrame(doc.timeEdits,c.Frame-doc.sourceStart);
+  var actions=scoped.Where(c=>c.Code!=HissatsuEvent.Model&&c.Code!=HissatsuEvent.Actor&&c.Frame<doc.sourceEnd);
+  selected.AddRange(actions.Where(c=>Relative(c)<0).GroupBy(c=>(c.Actor,c.Code)).Select(g=>g.Last()));
+  selected.AddRange(actions.Where(c=>Relative(c)>=0&&Relative(c)<doc.lengthFrames));
   var rows=new List<(int frame,int order,Command command)>();int order=0;
   foreach(var command in selected){
    bool declaration=command.Code==HissatsuEvent.Model||command.Code==HissatsuEvent.Actor;
-   int frame=declaration?0:targetStart+Math.Max(0,command.Frame-doc.sourceStart);
+   int frame=declaration?0:targetStart+Math.Max(0,Relative(command));
    if(!declaration&&frame>=targetStart+doc.lengthFrames)continue;
    command.Header.Values[0]=(long)frame;
    for(int i=0;i<command.Args.Values.Length;i++)if(command.Args.Values[i] is string s)command.Args.Values[i]=Expand(s);

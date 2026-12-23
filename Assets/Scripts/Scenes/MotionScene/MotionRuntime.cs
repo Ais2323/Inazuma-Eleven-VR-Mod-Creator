@@ -38,7 +38,7 @@ internal sealed class MotionRuntime : IDisposable {
  }
  internal void Evaluate(float frame,bool applyCamera=true){
   frame=Mathf.Clamp(frame,0,Document.lengthFrames);
-  if(context!=null){float time=Document.sourceStart/60f+Mathf.Min(frame/60f,Mathf.Max(0,(Document.sourceEnd-Document.sourceStart-1)/60f));context.Evaluate(time,applyCamera:applyCamera);context.HideMotionActors();}
+  if(context!=null){float time=Document.SourceFrame(frame)/60f;context.Evaluate(time,applyCamera:applyCamera);context.HideMotionActors();}
   foreach(var o in Document.objects){var key=o.Pose("",frame);
    if(o.kind==MotionObjectKind.Camera){if(!applyCamera)continue;camera.transform.SetPositionAndRotation(key.position,key.rotation);camera.fieldOfView=Mathf.Clamp(key.fov,1,179);camera.nearClipPlane=o.nearClip;camera.farClipPlane=o.farClip;continue;}
    if(!Actors.TryGetValue(o.id,out var actor))continue;
@@ -56,7 +56,7 @@ internal sealed class MotionRuntime : IDisposable {
   if(!Actors.TryGetValue(o.id,out var actor))return Matrix4x4.identity;
   return actor.Root.transform.localToWorldMatrix*(string.IsNullOrEmpty(bone)?Matrix4x4.identity:actor.Bone(bone));
  }
- internal bool SceneVisible(float frame)=>EffectLayers!=null?EffectLayers.SceneVisible(frame,Document):context==null||context.Event.SceneVisibleAt(Document.sourceStart/60f+Mathf.Min(frame/60f,Mathf.Max(0,(Document.sourceEnd-Document.sourceStart-1)/60f)));
+ internal bool SceneVisible(float frame)=>EffectLayers!=null?EffectLayers.SceneVisible(frame,Document):context==null||context.Event.SceneVisibleAt(Document.SourceFrame(frame)/60f);
  public void Dispose(){if(disposed)return;disposed=true;EffectLayers?.Dispose();context?.Dispose();if(Root!=null){Root.SetActive(false);CharacterManager.DestroyRuntimeObject(Root);}Actors.Clear();appearances.Clear();}
  internal static IEnumerator Import(HissatsuMotionClip source,Transform parent,Camera camera,Action<MotionMakerDocument> ready,Func<bool> cancelled){
   var ev=HissatsuEvent.Read(source.sourceEvent);var p=new HissatsuPreview(ev,parent,camera,source.assignedModel,source.assignedPath,source.neutralIncomingBall);

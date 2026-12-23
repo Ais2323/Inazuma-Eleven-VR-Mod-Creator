@@ -240,7 +240,10 @@
         "AudioTechniquePart": "Voice part",
         "AudioTechniquePartHint": "Native split cues are used; missing parts are skipped.",
         "AudioTechniqueUpper": "First part",
-        "AudioShoutHint": "At the trigger frame, a performing character with a matching technique voice will shout. Missing voices are skipped.",
+        "AudioTogether": "Initiator and partners",
+        "AudioInitiatorOnly": "Initiator only",
+        "AudioPartnersOnly": "Partners only",
+        "AudioShoutHint": "Choose who shouts. Players without the matching voice are skipped.",
         "AudioCharacterShout": "Character voice",
         "AudioCharacterShoutHint": "Choose normal voices such as damage, goals, shots, passes and keeper reactions. Uses the performing character's audio; missing voices are skipped.",
         "AudioSmallShout": "Small shout",
@@ -253,6 +256,8 @@
         "AudioTriggerFrames": "Playback frames:"
     },
     "HissatsuScene": {
+        "VoicePick": "Choose voice source",
+        "VoiceReset": "Use own voice",
         "HissatsuTelopEnd": "Disappear at (seconds)",
         "HissatsuTelopOriginalTime": "Original timing",
         "HissatsuTelopResetTiming": "Restore original timing",
@@ -267,6 +272,15 @@
         "HissatsuTelopCustom": "Custom image"
     },
     "MotionScene": {
+        "TimeScope": "Changes affect the entire clip, including characters, ball, camera, effects and audio.",
+        "TimeTools": "Edit frames",
+        "TimeAt": "Frame",
+        "TimeCount": "Frames to insert",
+        "TimeTrimBefore": "Remove earlier frames",
+        "TimeTrimAfter": "Remove later frames",
+        "TimeInsertBefore": "Insert before",
+        "TimeInsertAfter": "Insert after",
+        "TimeCancel": "Cancel",
         "MotionMouthExpression": "Mouth expression",
         "MotionMouthTimeline": "Timeline: mouth",
         "MotionBodyFamily": "Body variants",

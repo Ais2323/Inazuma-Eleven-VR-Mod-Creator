@@ -56,6 +56,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
  }
  void Bind(){
   InitializeExpressions();
+  BindTimeEditor();
   treeTemplate.SetActive(false);keyTemplate.SetActive(false);characterRowTemplate.gameObject.SetActive(false);characterPanel.SetActive(false);confirmPanel.SetActive(false);
   newButton.onClick.AddListener(()=>Confirm(()=>{if(Effects!=null)Effects.New();else RunLoad(MotionMakerDocument.New(),null);}));
   saveButton.onClick.AddListener(()=>Save(false));loadButton.onClick.AddListener(()=>Confirm(Load));backButton.onClick.AddListener(()=>Confirm(Return));saveApplyButton.onClick.AddListener(()=>Save(true));
@@ -149,6 +150,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
  void Evaluate(){if(runtime==null||doc==null)return;if(!shotView.isOn){previewCamera.transform.SetPositionAndRotation(freePosition,freeRotation);previewCamera.fieldOfView=35;previewCamera.nearClipPlane=.01f;previewCamera.farClipPlane=5000;}runtime.Evaluate(frame,shotView.isOn);DrawGizmos();}
  void Update(){
   if(doc==null||!Application.isFocused||Loading.IsRunning)return;UpdateTexture();
+  if(timePanel!=null&&timePanel.activeSelf){if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)timePanel.SetActive(false);return;}
   if(Effects?.AssetPreviewOpen==true)return;
   if(playing){lastFrame+=Time.unscaledDeltaTime*60;frame=Mathf.Min(doc.lengthFrames,Mathf.FloorToInt(lastFrame));if(frame>=doc.lengthFrames)playing=false;Evaluate();if(!TextFocus)RefreshInspector();}
   Navigation();

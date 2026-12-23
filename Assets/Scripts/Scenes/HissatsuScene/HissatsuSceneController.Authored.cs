@@ -26,6 +26,11 @@ public sealed partial class HissatsuSceneController {
  }
  public void OpenNewMotion()=>OpenMotionEditor(null);
  public void EditSelectedMotion(){if(Sequence==null||selectedClip<0||selectedClip>=Sequence.clips.Count)return;OpenMotionEditor(Sequence.clips[selectedClip]);}
+ static void ApplyTitleTiming(HissatsuClipSequence sequence,HissatsuMotionClip source,MotionMakerDocument value){
+  var original=source.hasEffects?source.effects.motion:source.authoredMotion;
+  int offset=sequence.clips.TakeWhile(c=>c!=source).Sum(c=>Mathf.RoundToInt(c.Duration*60));
+  foreach(var edit in MotionTimeEdit.Changes(original,value))edit.Title(sequence,offset);
+ }
  void OpenMotionEditor(HissatsuMotionClip source){
   if(settings==null||Loading.IsRunning)return;playing=false;var owner=settings;var sequence=Sequence;if(sequence==null)return;
   MotionEditorSession.Pending=source?.hasEffects==true?EffectSceneController.BaseMotion(source.effects.motion):source?.IsAuthored==true?source.authoredMotion.Copy():(source==null?MotionMakerDocument.New():null);
@@ -38,6 +43,7 @@ public sealed partial class HissatsuSceneController {
    if(source?.hasEffects==true){replacement.hasEffects=true;replacement.effects=new EffectMakerDocument{motion=EffectMakerDocument.WithMotion(value,source.effects.motion)};}
    int index=source==null?-1:sequence.clips.FindIndex(c=>c.instanceId==source.instanceId);
    if(source!=null&&index<0){AppLog.Warning("Motion target no longer exists; use the saved file to import it.");return;}
+   if(index>=0)ApplyTitleTiming(sequence,source,value);
    if(index>=0)sequence.clips[index]=replacement;else sequence.clips.Add(replacement);
    if(authoredPreviews.TryGetValue(replacement.instanceId,out var previous)){previous.Dispose();authoredPreviews.Remove(replacement.instanceId);}
    pendingAuthoredSelection=replacement.instanceId;

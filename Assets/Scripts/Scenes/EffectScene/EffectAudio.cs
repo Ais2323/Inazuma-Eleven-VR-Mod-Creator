@@ -6,7 +6,11 @@ using G4Composition;
 
 // Audio keys are discrete events. MotionTrack is only the shared marker/editing
 // container; its interpolation and pose values are never used for audio.
+// Zero preserves joint shouts for existing documents.
+public enum TechniqueSpeakers { Together, Initiator, Partners }
+
 [Serializable] public sealed class EffectAudioLayer {
+ public TechniqueSpeakers techniqueSpeakers;
  public string id,bank="waza_stream",cue,speakerId;
  public bool shout,characterShout,enabled=true;
  public float volume=1,trimStart,trimEnd;
@@ -16,6 +20,7 @@ using G4Composition;
  public int techniquePart;
  public MotionTrack events=new();
  internal void Validate(){
+  if(!Enum.IsDefined(typeof(TechniqueSpeakers),techniqueSpeakers))throw new InvalidDataException("Invalid technique speakers.");
   if(characterShout&&!shout)throw new InvalidDataException("Character shout must use character voice playback.");
   if(techniquePart<0||techniquePart>2||techniquePart!=0&&(!shout||characterShout))throw new InvalidDataException("Invalid technique voice part.");
   if(string.IsNullOrEmpty(id)||events?.keys==null||!Finite(volume)||volume<0||volume>2||!Finite(trimStart)||!Finite(trimEnd)||trimStart<0||trimEnd<0||trimEnd>0&&trimEnd<=trimStart||nativeSeat< -1||nativeSeat>3)throw new InvalidDataException("Invalid audio settings.");
@@ -57,12 +62,35 @@ internal static class EffectAudioCatalog {
   }return result;
  }
  internal static void Initialize(MotionMakerDocument doc){
-  doc.audio??=new();if(doc.audioInitialized){foreach(var layer in doc.audio.Where(a=>a!=null&&a.shout&&IsCharacterVoice(a.cue)))layer.characterShout=true;return;}doc.audioInitialized=true;
+  doc.audio??=new();
+  if(doc.audioInitialized){
+   foreach(var layer in doc.audio.Where(a=>a!=null&&a.shout&&IsCharacterVoice(a.cue)))layer.characterShout=true;
+   MergeNativeShouts(doc);
+   return;
+  }
+  doc.audioInitialized=true;
   foreach(var sound in Read(doc.sourceEvent)){
    int at=sound.frame-doc.sourceStart;if(at>=doc.lengthFrames||sound.kind==4&&at<0)continue;
    bool technique=sound.kind==4&&!IsCharacterVoice(sound.cue);
    Add(doc,new EffectAudioLayer{shout=sound.kind==4,characterShout=sound.kind==4&&IsCharacterVoice(sound.cue),cue=technique?VoiceBase(sound.cue):sound.cue,techniquePart=technique?VoicePart(sound.cue):0,nativeSeat=sound.seat,trimStart=Math.Max(0,-at)/60f,trimEnd=sound.kind==0?Math.Max(0,doc.sourceEnd-sound.frame)/60f:0},Math.Max(0,at),sound.cue);
   }
+  MergeNativeShouts(doc);
+ }
+ // The native file has one command per seat. The editor expands a single
+ // technique marker to the selected roles, so duplicate seats mask edits.
+ static void MergeNativeShouts(MotionMakerDocument doc){
+  if(doc.audioEdited||string.IsNullOrEmpty(doc.sourceEvent))return;
+  var seen=new HashSet<(int frame,string cue,int part)>();
+  var redundant=new HashSet<string>();
+  foreach(var layer in doc.audio){
+   if(layer==null||!layer.enabled||!layer.shout||layer.characterShout||layer.nativeSeat<0||
+      layer.techniqueSpeakers!=TechniqueSpeakers.Together||layer.events?.keys?.Count!=1||
+      !string.IsNullOrEmpty(layer.speakerId)||string.IsNullOrEmpty(layer.id))continue;
+   if(!seen.Add((layer.events.keys[0].frame,layer.cue,layer.techniquePart)))redundant.Add(layer.id);
+  }
+  if(redundant.Count==0)return;
+  doc.audio.RemoveAll(a=>a!=null&&redundant.Contains(a.id));
+  doc.objects.RemoveAll(o=>o.kind==MotionObjectKind.Audio&&redundant.Contains(o.id));
  }
  internal static MotionObject Add(MotionMakerDocument doc,EffectAudioLayer layer,int frame,string name){
   var obj=new MotionObject{kind=MotionObjectKind.Audio,name=name,tracks=new()};layer.id=obj.id;layer.events.Put(frame,new MotionKey());doc.objects.Add(obj);doc.audio.Add(layer);return obj;
@@ -74,20 +102,44 @@ internal static class EffectAudioCatalog {
   string cue=!string.IsNullOrEmpty(layer.cue)?layer.cue:layer.characterShout?"sp050":current??doc.audioTechnique??doc.sourceResource;
   if(!layer.shout||layer.characterShout)return cue;
   int part=layer.techniquePart>0?layer.techniquePart:VoicePart(cue);
-  string target=current??doc.audioTechnique;
-  if(!string.IsNullOrEmpty(target)&&(string.IsNullOrEmpty(layer.cue)||VoiceBase(cue)==VoiceBase(doc.sourceResource)||VoiceBase(cue)==VoiceBase(doc.audioTechnique)||
-   string.IsNullOrEmpty(doc.sourceResource)&&string.IsNullOrEmpty(doc.audioTechnique)))cue=target;
+  string target=string.IsNullOrEmpty(current)?doc.audioTechnique:current;
+  if(!string.IsNullOrEmpty(target))cue=target;
   return part>0&&!string.IsNullOrEmpty(cue)?VoiceBase(cue)+"_sp_"+(part-1):cue;
  }
  internal static void RemapSpeakers(MotionMakerDocument previous,MotionMakerDocument next){
   var oldCast=MotionCast.Characters(previous);var newCast=MotionCast.Characters(next);
-  foreach(var layer in next.audio.Where(a=>a.shout&&!string.IsNullOrEmpty(a.speakerId)&&!newCast.Any(p=>p.id==a.speakerId))){
+  foreach(var layer in next.audio.Where(a=>a.shout&&a.characterShout&&!string.IsNullOrEmpty(a.speakerId)&&!newCast.Any(p=>p.id==a.speakerId))){
    int seat=Array.FindIndex(oldCast,p=>p.id==layer.speakerId);var original=oldCast.ElementAtOrDefault(seat);var target=newCast.ElementAtOrDefault(seat);
    if(original==null||target==null||original.role!=target.role)throw new InvalidDataException("New motion is missing a selected voice player. Choose the voice player again before replacing the motion.");layer.speakerId=target.id;
   }
  }
+ internal static MotionMakerDocument NativeTrack(MotionMakerDocument motion,int count,string ev,int start,int end,string resource){
+  var doc=PreviewCast(count);
+  if(motion!=null){
+   doc.objects=MotionCast.Characters(motion).ToList();
+   if(!string.IsNullOrEmpty(motion.sourceEvent)){
+    ev=motion.sourceEvent;start=motion.sourceStart;end=motion.sourceEnd;resource=motion.sourceResource;
+   }
+  }
+  doc.sourceEvent=ev;doc.sourceResource=resource;doc.sourceStart=start;doc.sourceEnd=end;
+  doc.lengthFrames=motion?.lengthFrames??end-start;
+  Initialize(doc);
+  return doc;
+ }
+ static MotionMakerDocument PreviewCast(int count){
+  var doc=MotionMakerDocument.New();
+  for(int i=1;i<Math.Min(4,count);i++)doc.objects.Add(new MotionObject{kind=MotionObjectKind.Character,role=MotionCharacterRole.Partner,name="Partner "+i});
+  return doc;
+ }
  internal static int[] Speakers(EffectAudioLayer layer,MotionMakerDocument doc){
-  var people=MotionCast.Characters(doc);if(!string.IsNullOrEmpty(layer.speakerId)){int index=Array.FindIndex(people,p=>p.id==layer.speakerId);return index>=0&&index<4?new[]{index}:Array.Empty<int>();}
+  var people=MotionCast.Characters(doc);
+  if(layer.shout&&!layer.characterShout&&!IsCharacterVoice(layer.cue))
+   return Enumerable.Range(0,Math.Min(4,people.Length)).Where(i=>people[i].role switch {
+    MotionCharacterRole.Initiator=>layer.techniqueSpeakers!=TechniqueSpeakers.Partners,
+    MotionCharacterRole.Partner=>layer.techniqueSpeakers!=TechniqueSpeakers.Initiator,
+    _=>false
+   }).ToArray();
+  if(!string.IsNullOrEmpty(layer.speakerId)){int index=Array.FindIndex(people,p=>p.id==layer.speakerId);return index>=0&&index<4?new[]{index}:Array.Empty<int>();}
   if(layer.nativeSeat>=0)return new[]{layer.nativeSeat};return Enumerable.Range(0,Math.Min(4,people.Length)).ToArray();
  }
  internal static string VoiceBank(MotionMakerDocument doc,int seat){

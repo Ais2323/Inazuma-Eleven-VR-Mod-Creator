@@ -22,6 +22,8 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  public string fbxName,fbxBase64;public bool IsFbx=>!string.IsNullOrEmpty(fbxBase64);
  public bool quad;public bool IsCustom=>quad||IsFbx;
  public bool animationBaked;public MotionTrack initialPlacement,nativePlacement;
+ public List<MotionTimeEdit> timeEdits=new();
+ public bool trimmedOut;
  public int sourceStart,sourceEnd,startFrame,endFrame;public bool ballAura;public int affinity=5;
  public List<EffectTextureOverride> textures=new();
  public bool colorsBaked;public List<EffectMaterialColor> colors=new();
@@ -46,7 +48,9 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  public void Write(string path){Validate();File.WriteAllText(path,ImportedImageLibrary.Serialize(this),new UTF8Encoding(false));}
  internal static MotionMakerDocument WithMotion(MotionMakerDocument motion,MotionMakerDocument previous=null){
   if(motion.effectWorkspace)throw new InvalidDataException("Choose a motion file, not an effect workspace.");var d=motion.Copy();d.effectWorkspace=true;d.effects=new();
-  if(previous!=null){var copy=previous.Copy();d.effects=copy.effects;d.audio=copy.audio;d.audioTechnique=copy.audioTechnique;d.audioInitialized=copy.audioInitialized;d.audioEdited=copy.audioEdited;d.objects.RemoveAll(o=>o.kind==MotionObjectKind.Audio);d.objects.AddRange(copy.objects.Where(o=>o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio));EffectAudioCatalog.RemapSpeakers(copy,d);foreach(var layer in d.effects.Where(e=>e.assembly&&e.follow!=EffectFollow.World||e.ballAura&&!string.IsNullOrEmpty(e.followObject))){var old=copy.objects.FirstOrDefault(o=>o.id==layer.followObject);var target=d.objects.FirstOrDefault(o=>o.id==layer.followObject)??(old==null?null:d.objects.FirstOrDefault(o=>o.kind==old.kind&&(old.kind!=MotionObjectKind.Character||o.role==old.role)));if(target==null||!string.IsNullOrEmpty(layer.followBone)&&!target.bones.Any(b=>b.name==layer.followBone))throw new InvalidDataException("New motion is missing an effect attachment target.");layer.followObject=target.id;}}EffectAudioCatalog.Initialize(d);return d;
+  if(previous!=null){var copy=previous.Copy();
+   foreach(var edit in MotionTimeEdit.Changes(previous,motion))edit.Linked(copy);
+   d.effects=copy.effects;d.audio=copy.audio;d.audioTechnique=copy.audioTechnique;d.audioInitialized=copy.audioInitialized;d.audioEdited=copy.audioEdited;d.objects.RemoveAll(o=>o.kind==MotionObjectKind.Audio);d.objects.AddRange(copy.objects.Where(o=>o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio));EffectAudioCatalog.RemapSpeakers(copy,d);foreach(var layer in d.effects.Where(e=>e.assembly&&e.follow!=EffectFollow.World||e.ballAura&&!string.IsNullOrEmpty(e.followObject))){var old=copy.objects.FirstOrDefault(o=>o.id==layer.followObject);var target=d.objects.FirstOrDefault(o=>o.id==layer.followObject)??(old==null?null:d.objects.FirstOrDefault(o=>o.kind==old.kind&&(old.kind!=MotionObjectKind.Character||o.role==old.role)));if(target==null||!string.IsNullOrEmpty(layer.followBone)&&!target.bones.Any(b=>b.name==layer.followBone))throw new InvalidDataException("New motion is missing an effect attachment target.");layer.followObject=target.id;}}EffectAudioCatalog.Initialize(d);return d;
  }
 }
 

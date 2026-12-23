@@ -3,10 +3,13 @@ using UnityEngine;
 
 public sealed partial class HissatsuSceneController {
  EffectAudioPlayback audioPlayback;string audioEvent;
- readonly Dictionary<string,MotionMakerDocument> nativeAudio=new();
- MotionMakerDocument NativeAudio(string ev,int start,int end,string resource){
-  string key=ev+"|"+start+"|"+end+"|"+resource;if(nativeAudio.TryGetValue(key,out var cached))return cached;
-  var doc=MotionMakerDocument.New();doc.sourceEvent=ev;doc.sourceResource=resource;doc.sourceStart=start;doc.sourceEnd=end;doc.lengthFrames=end-start;EffectAudioCatalog.Initialize(doc);return nativeAudio[key]=doc;
+ readonly Dictionary<(MotionMakerDocument,int,string,int,int,string),MotionMakerDocument> nativeAudio=new();
+ MotionMakerDocument NativeAudio(string ev,int start,int end,string resource,MotionMakerDocument motion=null){
+  int count=Gameplay?.participants??1;
+  var key=(motion,count,ev,start,end,resource);
+  if(nativeAudio.TryGetValue(key,out var cached))return cached;
+  if(nativeAudio.Count>=128)nativeAudio.Clear();
+  return nativeAudio[key]=EffectAudioCatalog.NativeTrack(motion,count,ev,start,end,resource);
  }
  IEnumerable<EffectAudioPlayback.Span> AudioSpans(){
   var sequence=Sequence;
@@ -14,8 +17,8 @@ public sealed partial class HissatsuSceneController {
   bool authoredShouts=HissatsuAudioExport.HasAuthoredTechniqueShouts(sequence);
   float start=0;foreach(var clip in sequence.clips){
    var doc=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
-   if(doc==null||!doc.audioInitialized)doc=NativeAudio(clip.EventFor(active.Event.Name),clip.startFrame,clip.startFrame+Mathf.RoundToInt(clip.Duration*60),selected?.Resource);
-   yield return new EffectAudioPlayback.Span(doc,start,clip.Duration,HissatsuFantasyExporter.TechniqueVoiceCue(settings)??selected?.Resource,!authoredShouts||doc.audioEdited);start+=clip.Duration;
+   if(doc==null||!doc.audioInitialized)doc=NativeAudio(clip.EventFor(active.Event.Name),clip.startFrame,clip.startFrame+Mathf.RoundToInt(clip.Duration*60),selected?.Resource,doc);
+   yield return new EffectAudioPlayback.Span(doc,start,clip.Duration,HissatsuFantasyExporter.PlaybackCue(settings)??selected?.Resource,!authoredShouts||doc.audioEdited);start+=clip.Duration;
   }
  }
  void LateUpdate(){

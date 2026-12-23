@@ -12,7 +12,7 @@ internal sealed partial class EffectRuntime {
  void EvaluateAssemblies(float frame,MotionMakerDocument doc,Dictionary<string,HissatsuActor> actors){
   foreach(var group in doc.effects.Where(e=>e.assembly)){
    var obj=doc.objects.First(o=>o.id==group.id);var follow=Attachment(group,frame,doc)*EffectAssemblies.Matrix(group.attachmentReference).inverse;var delta=AssemblyDelta(group,frame,doc);bases[group.id]=follow;worlds[group.id]=follow*EffectAssemblies.Matrix(obj.Pose("",frame));
-   bool visible=obj.Pose("",frame).visible&&frame>=group.startFrame&&frame<=group.endFrame;
+   bool visible=obj.Pose("",frame).visible&&!group.trimmedOut&&frame>=group.startFrame&&frame<=group.endFrame;
    var members=EffectAssemblies.Members(doc,group.id).ToArray();var transforms=new Dictionary<Transform,Matrix4x4>();
    foreach(var member in members){if(roots.TryGetValue(member.id,out var t))transforms[t]=t.localToWorldMatrix;if(worlds.TryGetValue(member.id,out var world))worlds[member.id]=delta*world;if(bases.TryGetValue(member.id,out var basis))bases[member.id]=delta*basis;if(boneRoots.TryGetValue(member.id,out var root))boneRoots[member.id]=delta*root;if(boneWorlds.TryGetValue(member.id,out var bones))foreach(var name in bones.Keys.ToArray())bones[name]=delta*bones[name];}
    int Depth(Transform t){int n=0;while(t.parent!=null){n++;t=t.parent;}return n;}

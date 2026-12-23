@@ -12,6 +12,18 @@ public sealed partial class HissatsuSceneController {
     Texture2D telopTexture;string telopSignature;float telopRefreshAt;bool telopDirty;
     int TelopElement=>Gameplay?.hasElement==true?Gameplay.element:selected?.Gameplay?.element??5;
     string TelopLabel(string key)=>LocalizationManager.GetText(key,gameObject.scene.name);
+    Button voicePicker,voiceReset;
+    void PickVoice(){
+        if(settings==null||catalog==null||clipSkillPicker==null||Loading.IsRunning)return;
+        var owner=settings;
+        var current=catalog.PreviewEntries.FirstOrDefault(e=>e.Resource==owner.voiceSource);
+        clipSkillPicker.Open(catalog.PreviewEntries,current?.Category??category,current,
+            ()=>isActiveAndEnabled&&owner==settings,entry=>SetVoice(entry.Resource));
+    }
+    void SetVoice(string resource){
+        if(settings==null)return;
+        StopAudio();playing=false;settings.voiceSource=resource;RefreshTelop();UpdateControls();
+    }
     void InitializeTelop(){
         if(skillNameInput==null||skillDescriptionInput==null||autoTranslateButton==null)return;
         var parent=skillNameInput.transform.parent;
@@ -21,11 +33,13 @@ public sealed partial class HissatsuSceneController {
         telopStatus=Instantiate(skillNameInput.textComponent,parent,false);DisableTelopLocalization(telopStatus.gameObject);telopStatus.color=Color.white;telopStatus.horizontalOverflow=HorizontalWrapMode.Wrap;TelopHeight(telopStatus.gameObject,48);
         Button Add(string key,Action action){var button=Instantiate(autoTranslateButton,parent,false);DisableTelopLocalization(button.gameObject);button.name=key;button.onClick=new Button.ButtonClickedEvent();PrepareTelopLabel(button.GetComponentInChildren<Text>(),key);TelopHeight(button.gameObject,28);button.onClick.AddListener(()=>action());return button;}
         telopImport=Add("HissatsuTelopImport",ImportTelop);telopRemove=Add("HissatsuTelopRemove",()=>{if(CurrentInfo==null)return;CurrentInfo.telopPng=null;QueueTelop();});telopExport=Add("HissatsuTelopExport",ExportTelop);
+        voicePicker=Add("VoicePick",PickVoice);voiceReset=Add("VoiceReset",()=>SetVoice(null));
         var timingControls=InitializeTelopTiming(parent);
         // Put the title controls directly after the existing description.
         int insert=skillDescriptionInput.transform.GetSiblingIndex()+1;
         foreach(var control in new Component[]{hint,preview.transform,telopStatus,telopImport,telopRemove,telopExport})control.transform.SetSiblingIndex(insert++);
         foreach(var control in timingControls)control.transform.SetSiblingIndex(insert++);
+        voicePicker.transform.SetSiblingIndex(insert++);voiceReset.transform.SetSiblingIndex(insert++);
     }
     static void DisableTelopLocalization(GameObject obj){foreach(var loc in obj.GetComponentsInChildren<LocalizationObject>(true)){loc.enabled=false;HissatsuTelop.Release(loc);}}
     void PrepareTelopLabel(Text label,string key){DisableTelopLocalization(label.gameObject);bool button=label.GetComponentInParent<Button>()!=null;label.color=button?Color.black:Color.white;label.alignment=button?TextAnchor.MiddleCenter:TextAnchor.UpperLeft;label.text=TelopLabel(key);telopLabels.Add((label,key));}
@@ -34,6 +48,10 @@ public sealed partial class HissatsuSceneController {
     void RefreshTelop(){
         if(telopImage==null)return;RefreshTelopTiming();var info=CurrentInfo;
         foreach(var item in telopLabels)item.label.text=TelopLabel(item.key);
+        var voice=settings?.voiceSource;
+        voicePicker.interactable=settings!=null;voiceReset.interactable=!string.IsNullOrEmpty(voice);
+        TelopHeight(voicePicker.gameObject,voiceReset.interactable?48:28);
+        if(voiceReset.interactable)voicePicker.GetComponentInChildren<Text>().text=TelopLabel("VoicePick")+"\n"+(catalog?.Entries.FirstOrDefault(e=>e.Resource==voice)?.Label??voice);
         telopImport.interactable=telopExport.interactable=info!=null;telopRemove.interactable=!string.IsNullOrEmpty(info?.telopPng);QueueTelop();
     }
     void UpdateTelop(){

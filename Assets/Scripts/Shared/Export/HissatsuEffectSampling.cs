@@ -33,7 +33,7 @@ internal static class HissatsuEffectSampling {
  }
  static void Capture(Context c,MotionRuntime runtime,int frame){
   var layer=c.Layer;var render=c.Renderer;var result=c.Samples;var rig=c.Rig;var effects=runtime.EffectLayers;
-  bool visible=c.Object.Pose("",frame).visible&&render.enabled&&render.gameObject.activeInHierarchy&&frame>=layer.startFrame&&frame<=layer.endFrame;
+  bool visible=c.Object.Pose("",frame).visible&&render.enabled&&render.gameObject.activeInHierarchy&&!layer.trimmedOut&&frame>=layer.startFrame&&frame<=layer.endFrame;
   if(render is ParticleSystemRenderer){
    var transform=render.transform;
    result.Emitter.Add(new MotionKey{visible=visible,position=transform.position,rotation=transform.rotation,scale=transform.lossyScale});

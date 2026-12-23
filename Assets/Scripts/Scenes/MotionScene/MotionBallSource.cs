@@ -23,7 +23,7 @@ internal static class MotionBallSource {
   if(!Needed(doc,ball))return;var clip=Read(doc,ball);var cut=HissatsuEvent.Read(doc.sourceEvent).Cuts.Single(c=>c.Name==doc.sourceMotion);var rest=actor.RestLocalPose();
   for(int i=0;i<rest.Length;i++)ball.bones.Add(new MotionBone{name=actor.Rig.Names[i],parent=actor.Rig.Parents[i]>=rest.Length||actor.Rig.Parents[i]==i?-1:actor.Rig.Parents[i],rest=rest[i]});
   for(int frame=0;frame<=doc.lengthFrames;frame++){
-   float seconds=(doc.sourceStart+Math.Min(frame,Math.Max(0,doc.sourceEnd-doc.sourceStart-1))-cut.Start)/60f;actor.Evaluate(clip,seconds);var pose=actor.CaptureLocalPose();for(int i=0;i<pose.Length;i++)ball.Track(actor.Rig.Names[i]).Put(frame,pose[i]);
+   float seconds=(doc.SourceFrame(frame)-cut.Start)/60f;actor.Evaluate(clip,seconds);var pose=actor.CaptureLocalPose();for(int i=0;i<pose.Length;i++)ball.Track(actor.Rig.Names[i]).Put(frame,pose[i]);
   }
   foreach(var track in ball.tracks.Where(t=>!string.IsNullOrEmpty(t.bone)))MotionRuntime.Reduce(track);
  }

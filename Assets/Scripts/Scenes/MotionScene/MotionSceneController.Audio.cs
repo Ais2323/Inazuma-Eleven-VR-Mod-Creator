@@ -1,6 +1,5 @@
 using UnityEngine;
 using System.Linq;
-using System.Linq;
 
 public sealed partial class MotionSceneController {
  EffectAudioPlayback audioPlayback;

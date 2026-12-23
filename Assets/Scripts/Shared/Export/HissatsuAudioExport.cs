@@ -16,7 +16,11 @@ internal static class HissatsuAudioExport {
  // Keep that source distinct from the finished clone, which replaces its lists.
  internal static string SourceEvent(string eventId){if(!System.Text.RegularExpressions.Regex.IsMatch(eventId??"",@"^ev\d+_\d+$"))throw new InvalidDataException("Invalid private audio event.");return eventId+"_9";}
  sealed class Job {internal EffectAudioLayer layer;internal string bank,cue;internal float time,limit;}
- internal static bool Edited(HissatsuClipSequence sequence)=>sequence.clips.Any(c=>(c.hasEffects?c.effects.motion:c.IsAuthored?c.authoredMotion:null)?.audioEdited==true);
+ internal static bool Edited(HissatsuClipSequence sequence)=>sequence.clips.Any(c=>{
+  var doc=c.hasEffects?c.effects.motion:c.IsAuthored?c.authoredMotion:null;
+  // Retiming requires a new sound track but must not suppress shouts in other cuts.
+  return doc?.audioEdited==true||doc?.timeEdits?.Count>0&&doc.audioInitialized;
+ });
  internal static bool HasAuthoredTechniqueShouts(HissatsuClipSequence sequence)=>sequence.clips.Any(c=>{
   var doc=c.hasEffects?c.effects.motion:c.IsAuthored?c.authoredMotion:null;
   return doc?.audioInitialized==true&&doc.audioEdited&&doc.audio?.Any(a=>a!=null&&a.shout&&!a.characterShout&&!EffectAudioCatalog.IsCharacterVoice(a.cue))==true;
@@ -34,12 +38,12 @@ internal static class HissatsuAudioExport {
   var entries=voices.Distinct().OrderBy(v=>v.frame).ToArray();if(entries.Length==0)return;int lead=VoiceLead(baseEvent);output.Append("voices = [\n");
   foreach(var voice in entries)output.Append("  { cue = ").Append(Q(voice.cue)).Append(", seat = ").Append(Q("s"+voice.seat.ToString("D2"))).Append(", frame = ").Append(Math.Max(0,voice.frame-lead)).Append(" },\n");output.Append("]\n");
  }
- internal static IEnumerator Build(string root,string token,string eventId,string baseEvent,HissatsuClipSequence sequence,StringBuilder declarations,StringBuilder scripts,string techniqueCue=null,StringBuilder voiceOutput=null){
+ internal static IEnumerator Build(string root,string token,string eventId,string baseEvent,HissatsuClipSequence sequence,StringBuilder declarations,StringBuilder scripts,string techniqueCue=null,StringBuilder voiceOutput=null,int participants=1){
   var jobs=new List<Job>();var voices=new List<(int frame,int seat,string cue)>();float start=0;
   bool authoredShouts=HasAuthoredTechniqueShouts(sequence);
   foreach(var clip in sequence.clips){
    var doc=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
-   if(doc?.audioInitialized!=true){doc=MotionMakerDocument.New();doc.sourceEvent=clip.EventFor(baseEvent);doc.sourceResource=clip.sourceResource;doc.sourceStart=clip.startFrame;doc.sourceEnd=clip.startFrame+(int)Math.Round(clip.Duration*60);doc.lengthFrames=doc.sourceEnd-doc.sourceStart;EffectAudioCatalog.Initialize(doc);}
+   if(doc?.audioInitialized!=true)doc=EffectAudioCatalog.NativeTrack(doc,participants,clip.EventFor(baseEvent),clip.startFrame,clip.startFrame+(int)Math.Round(clip.Duration*60),clip.sourceResource);
    foreach(var layer in doc.audio.Where(a=>a.enabled))foreach(var key in layer.events.keys.Where(k=>k.frame>=0&&k.frame<clip.Duration*60)){
     if(authoredShouts&&!doc.audioEdited&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
     if(layer.shout){string cue=EffectAudioCatalog.VoiceCue(layer,doc,techniqueCue);if(!string.IsNullOrEmpty(cue)){foreach(int seat in EffectAudioCatalog.Speakers(layer,doc))voices.Add(((int)Math.Round(start*60)+key.frame,seat,cue));}}

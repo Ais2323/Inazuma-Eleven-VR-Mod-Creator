@@ -6,7 +6,7 @@ public sealed partial class MotionSceneController {
  internal EffectSceneController Effects;
  internal MotionRuntime Runtime=>runtime;
  internal string SelectedBone=>bone;
- internal bool CanSelect(MotionObject o)=>o!=null&&(Effects==null||(o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Ball||o.kind==MotionObjectKind.Audio));
+ internal bool CanSelect(MotionObject o)=>o!=null&&(Effects==null?o.kind!=MotionObjectKind.Audio:(o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Ball||o.kind==MotionObjectKind.Audio));
  bool TransformEditable=>!ExpressionTimelineActive&&Selected?.kind!=MotionObjectKind.Audio&&CanSelect(Selected)&&(Effects==null||Selected.kind==MotionObjectKind.Effect&&!doc.effects.First(e=>e.id==Selected.id).ballAura);
  internal bool CanPick(MotionObject o)=>CanSelect(o)&&o.kind!=MotionObjectKind.Audio&&(Effects==null||o.kind==MotionObjectKind.Ball||!string.IsNullOrEmpty(doc.effects.First(e=>e.id==o.id).part)||doc.effects.First(e=>e.id==o.id).ballAura);
  internal GameObject ObjectRoot(MotionObject o)=>o.kind==MotionObjectKind.Effect?runtime.EffectLayers?.Root(o.id):runtime.Actors.TryGetValue(o.id,out var actor)?actor.Root:null;

@@ -22,7 +22,7 @@ internal sealed partial class EffectRuntime {
    int bakeStart=first.localAnimation?first.startFrame:0,bakeEnd=first.localAnimation?checked(first.startFrame+first.sourceEnd-first.sourceStart-1):doc.lengthFrames;
    for(int frame=bakeStart;frame<=bakeEnd;frame++){
     if(cancelled())yield break;ReferencePose(doc,actors,frame);var cameraKey=cameraObject.Pose("",frame);camera.transform.SetPositionAndRotation(cameraKey.position,cameraKey.rotation);camera.fieldOfView=cameraKey.fov;
-    foreach(var actor in group.Preview.MotionActors.Values)actor.ResetEffectVisuals();float source=first.sourceStart+Mathf.Clamp(frame-first.startFrame,0,first.sourceEnd-first.sourceStart-1);
+    foreach(var actor in group.Preview.MotionActors.Values)actor.ResetEffectVisuals();float source=first.sourceStart+Mathf.Clamp(MotionTimeEdit.OriginalFrame(first.timeEdits,frame-first.startFrame),0,first.sourceEnd-first.sourceStart-1);
     var nativeRoots=new Dictionary<string,Matrix4x4>();group.Preview.Evaluate(source/60f,external,false,(name,actor)=>{nativeRoots[name]=actor.Root.transform.localToWorldMatrix;var root=doc.effects.FirstOrDefault(e=>e.group==first.group&&e.actor==name&&string.IsNullOrEmpty(e.part));if(root!=null)Place(root,actor,frame,doc,false);});
     var localPoses=new Dictionary<string,MotionKey[]>();
     foreach(var item in imports){var layer=item.Layer;var actor=group.Preview.MotionActors[layer.actor];var offset=item.Object.Pose("",frame);bool visible=actor.Root.activeSelf&&offset.visible&&frame>=layer.startFrame&&frame<=layer.endFrame;Matrix4x4 matrix=actor.Root.transform.localToWorldMatrix;Matrix4x4 reference=nativeRoots[layer.actor];

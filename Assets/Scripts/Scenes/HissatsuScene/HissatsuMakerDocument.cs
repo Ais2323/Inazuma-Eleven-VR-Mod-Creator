@@ -17,7 +17,7 @@ public sealed class HissatsuMakerDocument
     // Optional stable manual inventory number for a framework collision override.
     // Zero assigns once from the mod/skill key and persists it in the export registry.
     public int manualCatalogNumber;
-    public string newKey;
+    public string newKey,voiceSource;
     public bool hasGameplaySettings;
     public HissatsuGameplaySettings gameplay=new();
     public List<HissatsuLocalizedInfo> info=new();

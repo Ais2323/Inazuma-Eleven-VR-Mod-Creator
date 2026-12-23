@@ -18,6 +18,8 @@ internal static class HissatsuFantasyExporter
         using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-","").Substring(0,24).ToLowerInvariant();
     }
     internal static string TechniqueVoiceCue(HissatsuMakerDocument doc)=>doc==null?null:doc.isNew?"skill_"+Token("new:"+doc.newKey):doc.sourceResource;
+    // A voice alias must not change the skill ID used for manuals or character loadouts.
+    internal static string PlaybackCue(HissatsuMakerDocument doc)=>string.IsNullOrWhiteSpace(doc?.voiceSource)?TechniqueVoiceCue(doc):doc.voiceSource;
     internal static int ParticipantCount(HissatsuEvent ev)
     {
         int count=1;
@@ -104,6 +106,8 @@ internal static class HissatsuFantasyExporter
             var source=catalog.Entries.FirstOrDefault(e=>e.Id==doc.sourceSkillId&&e.Resource==doc.sourceResource)
                 ??throw new InvalidDataException("Missing skill template: "+doc.sourceResource);
             if(source.Category<0||source.Category>3)throw new InvalidDataException("Export supports shoot, dribble, defense and keeper techniques; summon events are not technique rows: "+source.Resource);
+            if(!string.IsNullOrWhiteSpace(doc.voiceSource)&&!catalog.Entries.Any(e=>e.Resource==doc.voiceSource))
+                throw new InvalidDataException("Unknown technique voice source: "+doc.voiceSource);
             string token=Token(doc.isNew?"new:"+doc.newKey:"replace:"+source.Resource);
             if(!keys.Add(token)||!doc.isNew&&!replacements.Add(source.Id))throw new InvalidDataException("Duplicate skill save or replacement: "+source.Resource);
             string key="skill_"+token,qualified=modNamespace+"."+key;
@@ -140,7 +144,8 @@ internal static class HissatsuFantasyExporter
                 var skeleton=sequence.clips.Select(c=>HissatsuEvent.Read(c.EventFor(native))).Append(HissatsuEvent.Read(native))
                     .OrderByDescending(ParticipantCount).First();
                 int seats=Math.Max(ParticipantCount(skeleton),sequence.clips.Where(c=>c.IsAuthored||c.hasEffects).Select(c=>(c.hasEffects?c.effects.motion:c.authoredMotion).objects.Count(o=>o.kind==MotionObjectKind.Character)).DefaultIfEmpty(1).Max());
-                bool hasAuthored=sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local+":"+sceneRevision).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
+                bool editSound=HissatsuAudioExport.Edited(sequence)||!string.IsNullOrWhiteSpace(doc.voiceSource);
+                bool hasAuthored=editSound||sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local+":"+sceneRevision).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
                 animations.Append("\n[[event]]\nname = ").Append(Q(local)).Append("\nfrom = ").Append(Q(skeleton.Name)).Append('\n');
                 animations.Append("telop = ").Append(Q(telopId)).Append('\n');
                 HissatsuTelopTiming.Append(animations,sequence);
@@ -149,11 +154,11 @@ internal static class HissatsuFantasyExporter
                 animations.Append("seats = ").Append(seats).Append('\n');
                 var assigned=sequence.clips.Select(c=>c.assignedModel).Append(source.AssignedModel).Where(s=>!string.IsNullOrEmpty(s)).Distinct().OrderBy(s=>s,StringComparer.Ordinal).ToArray();
                 if(assigned.Length>0)animations.Append("assigned = [").Append(string.Join(", ",assigned.Select(Q))).Append("]\n");
-                var baseCue=HissatsuAudioExport.Edited(sequence)?null:SoundCue(skeleton.Name)??sequence.clips.Select(c=>SoundCue(c.EventFor(native))).FirstOrDefault(c=>c!=null);
-                if(HissatsuAudioExport.Edited(sequence)){
+                var baseCue=editSound?null:SoundCue(skeleton.Name)??sequence.clips.Select(c=>SoundCue(c.EventFor(native))).FirstOrDefault(c=>c!=null);
+                if(editSound){
                     if(authoredId==null)throw new InvalidDataException("Edited audio requires a private animation event.");
                     animations.Append("sound = ").Append(Q(HissatsuAudioExport.SourceEvent(authoredId))).Append('\n');
-                    yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,TechniqueVoiceCue(doc),animations);hasSounds=true;
+                    yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,PlaybackCue(doc),animations,doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:seats);hasSounds=true;
                 }else if(baseCue!=null){
                     string cue="cm_"+Token(modNamespace+":"+local)+"_me";
                     animations.Append("sound_cue = ").Append(Q(cue)).Append('\n');
