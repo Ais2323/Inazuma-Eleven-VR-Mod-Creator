@@ -43,7 +43,7 @@ public sealed partial class UniformMakerController
         try {
             WriteSelectedFbx(path, kind);
             SettingManager.RememberExportDirectory("uniformFbxExportDirectory", Path.GetDirectoryName(Path.GetFullPath(path)));
-            AppLog.Result("[UniformMaker] Exported FBX: " + path, this);
+            AppLog.Result("[UniformMaker] Exported FBX: " + path + "\n" + BinaryFbxExporter.TextureDirectory(path), this);
         }
         catch (Exception error) { AppLog.Error("[UniformMaker FBX] " + error.Message, this); }
     }
@@ -55,7 +55,7 @@ public sealed partial class UniformMakerController
         if (model == null || CurrentBody == null) throw new InvalidOperationException("Select a uniform first.");
         UpdateNameColor();
         path = Path.GetFullPath(path);
-        string textureFolder = Path.GetFileNameWithoutExtension(path) + "_Textures";
+        string textureFolder = Path.GetFileName(BinaryFbxExporter.TextureDirectory(path));
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         var scene = CaptureSelectedFbx(textureFolder, files, kind);
         WriteScene(path, scene, files);
@@ -64,7 +64,7 @@ public sealed partial class UniformMakerController
     internal static void WriteScene(string path, BinaryFbxExporter.Scene scene, Dictionary<string, byte[]> files)
     {
         if (scene.Meshes.Count == 0) throw new InvalidOperationException("No visible model in the selected part.");
-        byte[] fbx = BinaryFbxExporter.Encode(scene);
+        byte[] fbx = BinaryFbxExporter.Encode(scene, files);
         // Validate the emitted binary through the same importer used by players.
         var check = UniformFbxReader.Read(fbx);
         if (check.Parts.Length != scene.Meshes.Count || check.Parts.Sum(p => p.Positions.Length) != scene.Meshes.Sum(m => m.Triangles.Length))

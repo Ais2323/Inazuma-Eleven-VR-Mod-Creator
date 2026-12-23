@@ -218,7 +218,7 @@ public sealed class CharacterExportController : MonoBehaviour
         Loading.Perform(()=>{
             outfit.WriteFullBody(path);
             SettingManager.RememberExportDirectory(key,Path.GetDirectoryName(path));
-            AppLog.Result("[FBX] "+path+"\n"+T("TextureHint")+"\n"+Path.GetFileNameWithoutExtension(path)+"_Textures",this);
+            AppLog.Result("[FBX] "+path+"\n"+T("TextureHint")+"\n"+BinaryFbxExporter.TextureDirectory(path),this);
         },"LoadingExport");
     }
 

@@ -11,6 +11,9 @@ internal static class BinaryFbxExporter
 {
     internal const string ArmatureName = "CharMakerUniformExport";
 
+    internal static string TextureDirectory(string path) =>
+        Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)), Path.GetFileNameWithoutExtension(path) + "_Textures");
+
     internal sealed class Scene
     {
         internal string[] BoneNames;
@@ -56,7 +59,7 @@ internal static class BinaryFbxExporter
 
     static readonly Matrix4x4 Mirror = Matrix4x4.Scale(new Vector3(1, 1, -1));
 
-    internal static byte[] Encode(Scene scene)
+    internal static byte[] Encode(Scene scene, IReadOnlyDictionary<string, byte[]> textures = null)
     {
         if (scene.Meshes.Count == 0) throw new InvalidDataException("No visible outfit meshes to export.");
         var header = new Node("FBXHeaderExtension");
@@ -105,6 +108,7 @@ internal static class BinaryFbxExporter
             Connect(connections, attribute, boneIds[i]);
             Connect(connections, boneIds[i], isRoot ? root : boneIds[parent]);
         }
+        var videos = new Dictionary<string, long>(StringComparer.Ordinal);
         var materialIds = new long[scene.Materials.Count];
         for (int i = 0; i < materialIds.Length; i++) {
             var material = scene.Materials[i];
@@ -124,12 +128,23 @@ internal static class BinaryFbxExporter
             void AddTexture(string path, string property)
             {
                 if (string.IsNullOrEmpty(path)) return;
-                long videoId = nextId++, textureId = nextId++;
                 string name = Path.GetFileNameWithoutExtension(path);
-                var video = objects.Add("Video", videoId, name + "\0\u0001Video", "Clip");
-                video.Add("Type", "Clip");
-                video.Add("Filename", path);
-                video.Add("RelativeFilename", path);
+                // Share the embedded PNG while keeping UV transforms per material.
+                if (!videos.TryGetValue(path, out long videoId)) {
+                    videos.Add(path, videoId = nextId++);
+                    var video = objects.Add("Video", videoId, name + "\0\u0001Video", "Clip");
+                    video.Add("Type", "Clip");
+                    video.Add("Properties70").Add("P", "Path", "KString", "XRefUrl", "", path);
+                    video.Add("UseMipMap", 0);
+                    video.Add("Filename", path);
+                    video.Add("RelativeFilename", path);
+                    if (textures != null) {
+                        if (!textures.TryGetValue(path, out var png) || png == null || png.Length == 0)
+                            throw new InvalidDataException("Missing FBX texture: " + path);
+                        video.Add("Content", png);
+                    }
+                }
+                long textureId = nextId++;
                 var texture = objects.Add("Texture", textureId, name + "\0\u0001Texture", "");
                 texture.Add("Type", "TextureVideoClip");
                 texture.Add("Version", 202);

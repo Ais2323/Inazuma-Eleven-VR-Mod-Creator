@@ -155,7 +155,7 @@ public sealed partial class UniformMakerController
     {
         if (model == null || headPreview == null) throw new InvalidOperationException("Missing full body preview.");
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-        var scene = CaptureSelectedFbx(Path.GetFileNameWithoutExtension(path) + "_Textures", files, null, true);
+        var scene = CaptureSelectedFbx(Path.GetFileName(BinaryFbxExporter.TextureDirectory(path)), files, null, true);
         WriteScene(Path.GetFullPath(path), scene, files);
     }
 

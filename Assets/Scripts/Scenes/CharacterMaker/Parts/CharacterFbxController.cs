@@ -149,11 +149,11 @@ public sealed class CharacterFbxController : MonoBehaviour
             string path=StandaloneFileBrowser.SaveFilePanel(LocalizationManager.GetText("CharacterFbxExport"),SettingManager.GetExportDirectory("characterFbxExportDirectory"),part.sourceId+"_"+partOption,"fbx");
             if(string.IsNullOrEmpty(path))return;if(!path.EndsWith(".fbx",StringComparison.OrdinalIgnoreCase))path+=".fbx";
             WriteFbx(path,partOption,part,asset);SettingManager.RememberExportDirectory("characterFbxExportDirectory",Path.GetDirectoryName(Path.GetFullPath(path)));
-            AppLog.Result(LocalizationManager.GetText("CharacterFbxExported")+": "+path,this);
+            AppLog.Result(LocalizationManager.GetText("CharacterFbxExported")+": "+path+"\n"+BinaryFbxExporter.TextureDirectory(path),this);
         }catch(Exception e){AppLog.Error("[Character FBX] "+e.Message,this);}
     },"LoadingExport");
     internal void WriteFbx(string path,int partOption,CharacterMakerPart part,RawHeadAsset asset) {
-        string folder=Path.GetFileNameWithoutExtension(path)+"_textures";
+        string folder=Path.GetFileName(BinaryFbxExporter.TextureDirectory(path));
         var files=new Dictionary<string,byte[]>();var textureNames=new Dictionary<Texture,string>();
         GameObject completePreview=partOption==0||!manager.FbxSelected(partOption).Any(t=>t!=null)?CharacterFbxAsset.Preview(asset,part.sourceId):null;
         if(completePreview!=null)completePreview.SetActive(false);
@@ -181,7 +181,7 @@ public sealed class CharacterFbxController : MonoBehaviour
                 mesh.Name=ExportPrefix(owner)+(sourceName??mesh.Name);
             }
         }
-        byte[] bytes=BinaryFbxExporter.Encode(scene);var check=UniformFbxReader.Read(bytes);
+        byte[] bytes=BinaryFbxExporter.Encode(scene,files);var check=UniformFbxReader.Read(bytes);
         if(check.Parts.Length!=scene.Meshes.Count||check.Bones.Length==0)throw new InvalidDataException("FBX export readback failed.");
         string directory=Path.GetDirectoryName(Path.GetFullPath(path));Directory.CreateDirectory(directory);
         foreach(var file in files){string output=Path.Combine(directory,file.Key);Directory.CreateDirectory(Path.GetDirectoryName(output));File.WriteAllBytes(output,file.Value);}
