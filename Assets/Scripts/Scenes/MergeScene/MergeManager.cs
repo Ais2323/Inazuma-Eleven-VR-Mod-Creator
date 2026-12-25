@@ -142,6 +142,7 @@ public class MergeManager : MonoBehaviour
             }
             // A newly owned staging folder is moved into a checked sibling, never an existing mod.
             yield return null;
+            if (!viola) CharacterFantasyExporter.ValidatePackage(stage, characterIds);
             Directory.Move(stage, target);
             ready(target);
         } finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }

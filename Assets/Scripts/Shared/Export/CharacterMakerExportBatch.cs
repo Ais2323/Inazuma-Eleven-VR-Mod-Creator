@@ -126,6 +126,22 @@ public static class CharacterMakerExportBatch
             }
             if (writeRegistry && (customVoice || catalog.Base.Rows.Any(r => r.Name == "CHARA_BASE_INFO" && r.Text(1).StartsWith("c9", StringComparison.Ordinal))))
                 File.WriteAllBytes(Path.Combine(stage, "cpk_list.cfg.bin"), CharacterCpkRegistry.Build(CharacterCpkRegistry.FindSource(), destination, stage));
+            // Check the staged files against the composed bytes before publishing any character.
+            foreach (var built in geometry) {
+                string id = built.Document.targetId;
+                string folder = Path.GetDirectoryName(built.TargetRelativePath);
+                void Verify(string platform, string extension, byte[] expected)
+                {
+                    string path = Path.Combine(stage, platform, "chr", "_face", folder, id + extension);
+                    var file = new FileInfo(path);
+                    if (!file.Exists || file.Length == 0 || file.Length != expected.Length ||
+                        !File.ReadAllBytes(path).AsSpan().SequenceEqual(expected))
+                        throw new InvalidDataException($"Character {id}: missing or incomplete model file: {path}");
+                }
+                Verify("common", ".g4md", built.Metadata);
+                Verify("common", ".g4mg", built.Geometry);
+                Verify("dx11", ".g4tx", built.Textures);
+            }
             foreach (string path in Directory.GetFiles(stage, "*", SearchOption.AllDirectories)) {
                 string output = Path.Combine(destination, path.Substring(stage.Length + 1));
                 Directory.CreateDirectory(Path.GetDirectoryName(output)); File.Copy(path, output, true);

@@ -308,19 +308,57 @@ end
                 text.Append(ModelFields[n]).Append(" = ").Append(Value(row.Values[n])).Append('\n');
     }
 
+    // VRFW resolves <id>/ beside <id>.toml without relying on its assets fallback.
+    static string ModelFolder(string id) => $"content/models/characters/{id}";
+
     static void WriteModel(string data, string root, string id, string meshPath)
     {
-        if (string.IsNullOrEmpty(meshPath) || !meshPath.Replace('\\', '/').StartsWith("_face/", StringComparison.Ordinal))
-            throw new InvalidDataException("Unsupported Fantasy character head path.");
+        if (string.IsNullOrEmpty(meshPath) || !meshPath.Replace('\\', '/').StartsWith("_face/", StringComparison.Ordinal)
+            || !string.Equals(Path.GetFileName(meshPath), id + ".g4md", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException($"Character {id}: unexpected head model path '{meshPath}'.");
         string relative = "chr/" + Path.GetDirectoryName(meshPath).Replace('\\', '/');
+        foreach (string extension in new[] { ".g4md", ".g4mg", ".g4tx" })
+            RequireFile(data, id, Path.Combine(extension == ".g4tx" ? "dx11" : "common", relative, id + extension));
         foreach (string platform in new[] { "common", "dx11" }) {
             string source = Path.Combine(data, platform, relative);
-            if (!Directory.Exists(source)) continue;
-            string destination = Path.Combine(root, "assets/models/characters", id, platform);
+            string destination = Path.Combine(root, ModelFolder(id), platform);
             Directory.CreateDirectory(destination);
             foreach (string file in Directory.GetFiles(source)) File.Move(file, Path.Combine(destination, Path.GetFileName(file)));
         }
-        Write(root, "content/models/characters/" + id + ".toml", new StringBuilder("type = \"VRFW.Model\"\nschema = 1\nformat = \"native\"\ngame_path = ").Append(Q(relative)).Append('\n'));
+        Write(root, ModelFolder(id) + ".toml", new StringBuilder("type = \"VRFW.Model\"\nschema = 1\nformat = \"native\"\ngame_path = ").Append(Q(relative)).Append('\n'));
+    }
+
+    static string RequireFile(string root, string id, string relative)
+    {
+        string path = Path.Combine(root, relative);
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length == 0)
+            throw new InvalidDataException($"Character {id}: missing or empty file: {relative}");
+        return path;
+    }
+
+    internal static void ValidatePackage(string root, string[] ids)
+    {
+        if (ids.Length == 0) return;
+        RequireFile(root, string.Join(", ", ids), "content/characters/characters.toml");
+        foreach (string id in ids) {
+            string folder = ModelFolder(id);
+            RequireFile(root, id, folder + ".toml");
+            string md = RequireFile(root, id, $"{folder}/common/{id}.g4md");
+            string mg = RequireFile(root, id, $"{folder}/common/{id}.g4mg");
+            string tx = RequireFile(root, id, $"{folder}/dx11/{id}.g4tx");
+            string checking = id + ".g4md / " + id + ".g4mg";
+            try {
+                var model = G4Runtime.G4ModelParser.Parse(File.ReadAllBytes(md), File.ReadAllBytes(mg), md, default);
+                if (!model.Parts.Any(p => p.Indices.Length >= 3))
+                    throw new InvalidDataException("No mesh triangles.");
+                checking = id + ".g4tx";
+                if (RawTexture.Read(File.ReadAllBytes(tx), tx).Count == 0)
+                    throw new InvalidDataException("No textures.");
+            } catch (Exception ex) when (ex is InvalidDataException || ex is IOException || ex is ArgumentException || ex is OverflowException || ex is IndexOutOfRangeException) {
+                throw new InvalidDataException($"Character {id}: invalid {checking}: {ex.Message}", ex);
+            }
+        }
     }
 
     // Keep the generated text IDs (also used by custom transformations) and emit
