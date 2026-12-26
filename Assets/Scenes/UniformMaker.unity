@@ -1005,6 +1005,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Add
+  descriptionLoc: AddDescription
 --- !u!114 &71337118
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6779,6 +6780,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Save
+  descriptionLoc: SaveDescription
 --- !u!114 &480751814
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16082,6 +16084,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Load
+  descriptionLoc: LoadDescription
 --- !u!114 &1103789736
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17406,6 +17409,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxApply
+  descriptionLoc: UniformFbxApplyDescription
 --- !u!114 &1154134676
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17940,6 +17944,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformMain
+  descriptionLoc: UniformMainDescription
 --- !u!114 &1193483175
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -21981,6 +21986,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: AutoTranslate
+  descriptionLoc: AutoTranslateDescription
 --- !u!114 &1419614728
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -22932,6 +22938,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformSub
+  descriptionLoc: UniformSubDescription
 --- !u!114 &1479170547
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -23100,6 +23107,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxImport
+  descriptionLoc: UniformFbxImportDescription
 --- !u!114 &1482890520
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24593,6 +24601,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformUploadPortraitIcon
+  descriptionLoc: UniformUploadPortraitIconDescription
 --- !u!114 &1564542684
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -33995,6 +34004,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformImportPartFbx
+  descriptionLoc: UniformImportPartFbxDescription
 --- !u!222 &2094101007
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -34244,6 +34254,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformImportPartFbx
+  descriptionLoc: UniformImportPartFbxDescription
 --- !u!222 &2094101039
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -34493,6 +34504,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformImportPartFbx
+  descriptionLoc: UniformImportPartFbxDescription
 --- !u!222 &2094101071
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -34742,6 +34754,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformImportPartFbx
+  descriptionLoc: UniformImportPartFbxDescription
 --- !u!222 &2094101103
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -34991,6 +35004,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformImportPartFbx
+  descriptionLoc: UniformImportPartFbxDescription
 --- !u!222 &2094101135
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -35240,6 +35254,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformImportPartFbx
+  descriptionLoc: UniformImportPartFbxDescription
 --- !u!222 &2094101167
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -35489,6 +35504,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformImportPartFbx
+  descriptionLoc: UniformImportPartFbxDescription
 --- !u!222 &2094101199
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -36271,6 +36287,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformGK
+  descriptionLoc: UniformGKDescription
 --- !u!114 &2103551682
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -36364,6 +36381,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformNormal
+  descriptionLoc: UniformNormalDescription
 --- !u!114 &2118494243
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -36829,6 +36847,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformExportPortraitIcon
+  descriptionLoc: UniformExportPortraitIconDescription
 --- !u!114 &2137739915
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -44209,6 +44228,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxExport
+  descriptionLoc: UniformFbxExportDescription
 --- !u!222 &7444400007
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -44438,6 +44458,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxExportPart
+  descriptionLoc: UniformFbxExportPartDescription
 --- !u!222 &7444410007
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -44687,6 +44708,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxExportPart
+  descriptionLoc: UniformFbxExportPartDescription
 --- !u!222 &7444410107
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -44936,6 +44958,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxExportPart
+  descriptionLoc: UniformFbxExportPartDescription
 --- !u!222 &7444410207
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -45185,6 +45208,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxExportPart
+  descriptionLoc: UniformFbxExportPartDescription
 --- !u!222 &7444410307
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -45434,6 +45458,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxExportPart
+  descriptionLoc: UniformFbxExportPartDescription
 --- !u!222 &7444410407
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -45683,6 +45708,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxExportPart
+  descriptionLoc: UniformFbxExportPartDescription
 --- !u!222 &7444410507
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -45932,6 +45958,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformFbxExportPart
+  descriptionLoc: UniformFbxExportPartDescription
 --- !u!222 &7444410607
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -61547,6 +61574,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformCopyApply
+  descriptionLoc: UniformCopyApplyDescription
 --- !u!114 &1130863591
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -74621,6 +74649,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformCopyOpen
+  descriptionLoc: UniformCopyOpenDescription
 --- !u!222 &2094101260
 CanvasRenderer:
   m_ObjectHideFlags: 0

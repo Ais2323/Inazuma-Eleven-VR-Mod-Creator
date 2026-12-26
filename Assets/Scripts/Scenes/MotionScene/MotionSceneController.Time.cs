@@ -27,11 +27,12 @@ public sealed partial class MotionSceneController
         Button ButtonAt(Transform parent,string label,float x,float y,float width,float height=34){
             var b=Instantiate(playButton,parent,false);Place(b,x,y,width,height);
             b.name=label;b.onClick=new Button.ButtonClickedEvent();
-            var text=b.GetComponentInChildren<Text>();text.text=T(label);text.resizeTextForBestFit=true;text.resizeTextMinSize=10;
+            if(label!="TimeCancel")LocalizationObject.Describe(b,label+"Description");
+            var text=b.GetComponentInChildren<Text>();LocalizationObject.BindText(text,label,"MotionScene");text.resizeTextForBestFit=true;text.resizeTextMinSize=10;
             return b;
         }
         InputField Field(string key,int y){
-            var text=Instantiate(keyText,panel,false);Place(text,20,y,260);text.text=T(key);
+            var text=Instantiate(keyText,panel,false);Place(text,20,y,260);LocalizationObject.BindText(text,key,"MotionScene");
             var input=Instantiate(keyFrameInput,panel,false);Place(input,294,y,196);
             input.onEndEdit=new InputField.EndEditEvent();input.onValueChanged=new InputField.OnChangeEvent();
             input.contentType=InputField.ContentType.IntegerNumber;input.characterLimit=5;
@@ -41,6 +42,7 @@ public sealed partial class MotionSceneController
         var position=Field("TimeAt",18);var amount=Field("TimeCount",64);
         amount.SetTextWithoutNotify("30");
         var warning=Instantiate(keyText,panel,false);Place(warning,20,192,470,42);warning.color=new Color(1,.75f,.35f);
+        LocalizationObject.BindText(warning,"TimeScope","MotionScene");
         keyText.rectTransform.sizeDelta=new Vector2(555,22);
         ButtonAt(keyText.transform.parent,"TimeTools",570,75,142,26).onClick.AddListener(()=>{
             if(doc==null||Loading.IsRunning)return;

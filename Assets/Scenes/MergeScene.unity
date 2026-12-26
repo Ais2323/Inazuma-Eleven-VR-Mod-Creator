@@ -786,6 +786,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Open
+  descriptionLoc: OpenDescription
 --- !u!114 &740177104
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1967,6 +1968,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Export
+  descriptionLoc: ExportDescription
 --- !u!114 &1685663469
 MonoBehaviour:
   m_ObjectHideFlags: 0

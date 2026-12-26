@@ -32,6 +32,23 @@ internal sealed class CharacterExportCatalog
     }
     int chest, collar, sleeve, hem;
 
+    internal void RefreshNames()
+    {
+        var localized = CharacterIdentityCatalog.Get().TextTable(UniformCatalog.Locale,"chara_text").Rows
+            .Where(r=>r.Name=="NOUN_INFO" && r.Values.Length>5 && r.Int(1)==0)
+            .GroupBy(r=>r.UInt(0)).ToDictionary(g=>g.Key,g=>g.First().Text(5));
+        Names.Clear();
+        shoeWearers.Clear();
+        foreach(var entry in characters){
+            var id=entry.Key;
+            var row=entry.Value;
+            localized.TryGetValue(row.UInt(3),out var label);
+            Names.Add(id,string.IsNullOrWhiteSpace(label)?id:label+"  "+id);
+            if(!string.IsNullOrWhiteSpace(label))shoeWearers.TryAdd(models[row.UInt(6)].UInt(6),label);
+        }
+        foreach(string id in faces.Keys) Names.TryAdd(id,id);
+    }
+
     internal CharacterExportCatalog()
     {
         string dir = Path.Combine(DumpDataManager.CommonPath,"gamedata","character");
@@ -39,9 +56,6 @@ internal sealed class CharacterExportCatalog
         modelTable = Table("chara_model_");
         models = modelTable.Rows.Where(r=>r.Name=="CHARA_MODEL_INFO" && r.Values.Length>31)
             .GroupBy(r=>r.UInt(0)).ToDictionary(g=>g.Key,g=>g.First());
-        var localized = CharacterIdentityCatalog.Get().TextTable(UniformCatalog.Locale,"chara_text").Rows
-            .Where(r=>r.Name=="NOUN_INFO" && r.Values.Length>5 && r.Int(1)==0)
-            .GroupBy(r=>r.UInt(0)).ToDictionary(g=>g.Key,g=>g.First().Text(5));
         foreach(var m in models.Values)
             headModels.TryAdd(Path.GetFileNameWithoutExtension(m.Text(1))??"",m);
         string root=Path.Combine(DumpDataManager.CommonPath,"chr","_face");
@@ -56,11 +70,8 @@ internal sealed class CharacterExportCatalog
             string id=row.Text(1);
             if(!faces.ContainsKey(id)||!models.ContainsKey(row.UInt(6))||characters.ContainsKey(id))continue;
             characters.Add(id,row);
-            localized.TryGetValue(row.UInt(3),out var label);
-            Names.Add(id,string.IsNullOrWhiteSpace(label)?id:label+"  "+id);
-            if(!string.IsNullOrWhiteSpace(label))shoeWearers.TryAdd(models[row.UInt(6)].UInt(6),label);
         }
-        foreach(string id in faces.Keys) Names.TryAdd(id,id);
+        RefreshNames();
         var parts=Table("chara_parts_").Rows;
         var info=parts.Where(r=>r.Name=="CHARA_PARTS_SHOES_INFO").ToArray();
         for(int i=0;i+1<parts.Count;i++){

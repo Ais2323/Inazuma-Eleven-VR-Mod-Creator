@@ -19,47 +19,27 @@ public static class LocalizationManager
     static LocalizationManager()
     {
         SceneManager.activeSceneChanged += (_, __) => RefreshUI();
-#if !UNITY_EDITOR
-        // Also materialize bundled languages when only the player files were copied,
-        // or when a user adds a missing language after the build was produced.
+    }
+
+    static JObject ReadLanguage(string language)
+    {
+        string path = Path.Combine(LocalizationPath, language + ".json");
         try
         {
-            Directory.CreateDirectory(LocalizationPath);
-            foreach (var asset in Resources.LoadAll<TextAsset>("Localization"))
-            {
-                string target = Path.Combine(LocalizationPath, asset.name + ".json");
-                if (!File.Exists(target)) File.WriteAllText(target, asset.text);
-            }
+            return JObject.Parse(File.ReadAllText(path));
         }
-        catch (System.Exception e) when (e is IOException || e is System.UnauthorizedAccessException)
+        catch (System.Exception e) when (e is IOException || e is System.UnauthorizedAccessException || e is JsonException)
         {
-            AppLog.Warning("Cannot create localization files: " + e.Message);
+            Debug.LogWarning($"Cannot load localization {path}: {e.Message}");
+            return null;
         }
-#endif
     }
 
     public static void UpdateLoc(string nowLoc)
     {
         _nowLoc = nowLoc;
-
-        string path = Path.Combine(LocalizationPath, $"{_nowLoc}.json");
-        string json = null;
-        try { if (File.Exists(path)) json = File.ReadAllText(path); }
-        catch (System.Exception e) when (e is IOException || e is System.UnauthorizedAccessException) { AppLog.Warning(e.Message); }
-        if (json == null)
-        {
-            var asset = Resources.Load<TextAsset>("Localization/" + _nowLoc) ?? Resources.Load<TextAsset>("Localization/en");
-            json = asset != null ? asset.text : "{}";
-        }
-        try { locTexts = JObject.Parse(json); }
-        catch (JsonException e)
-        {
-            locTexts = new JObject();
-            AppLog.Warning("Cannot parse localization " + _nowLoc + ": " + e.Message);
-        }
-
+        locTexts = ReadLanguage(nowLoc) ?? (nowLoc == "en" ? null : ReadLanguage("en")) ?? new JObject();
         RefreshUI();
-
         SettingManager.UpdateInfo("language", _nowLoc);
     }
 
@@ -71,12 +51,19 @@ public static class LocalizationManager
 
     public static string GetText(string target, string sceneName)
     {
+        return TryGetText(target, sceneName, out string text) ? text : target;
+    }
+
+    // Optional UI text must not display a missing key as its fallback.
+    public static bool TryGetText(string target, string sceneName, out string text)
+    {
+        text = null;
+        if (string.IsNullOrWhiteSpace(target)) return false;
         if (locTexts == null) UpdateLoc(_nowLoc);
-        if (string.IsNullOrEmpty(target)) return target;
-        if (!string.IsNullOrEmpty(sceneName) && TryText(locTexts[sceneName] as JObject, target, out string text)) return text;
-        if (TryText(locTexts["Common"] as JObject, target, out text)) return text;
+        if (!string.IsNullOrEmpty(sceneName) && TryText(locTexts[sceneName] as JObject, target, out text)) return true;
+        if (TryText(locTexts["Common"] as JObject, target, out text)) return true;
         // Existing user-provided flat language files remain readable.
-        return TryText(locTexts, target, out text) ? text : target;
+        return TryText(locTexts, target, out text);
     }
 
     static bool TryText(JObject section, string key, out string text)

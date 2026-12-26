@@ -10,8 +10,6 @@ public class LocalizationController : MonoBehaviour
     {
         string path = LocalizationManager.LocalizationPath;
         string[] allLocName = Directory.Exists(path) ? Directory.GetFiles(path, "*.json") : new string[0];
-        if (allLocName.Length == 0)
-            allLocName = System.Array.ConvertAll(Resources.LoadAll<TextAsset>("Localization"), asset => asset.name + ".json");
         List<TMP_Dropdown.OptionData> options = new();
         int optionIdx = 0;
         for (int i = 0; i < allLocName.Length; i++)
@@ -28,7 +26,7 @@ public class LocalizationController : MonoBehaviour
         dropdown.AddOptions(options);
         if (options.Count == 0) { LocalizationManager.UpdateLoc("en"); return; }
 
-        dropdown.value = optionIdx;
+        dropdown.SetValueWithoutNotify(optionIdx);
         LocalizationManager.UpdateLoc(dropdown.options[optionIdx].text);
     }
 

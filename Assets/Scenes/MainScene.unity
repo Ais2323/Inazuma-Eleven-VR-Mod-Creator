@@ -327,6 +327,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: UniformMaker
+  descriptionLoc: UniformMakerDescription
 --- !u!1 &322447851
 GameObject:
   m_ObjectHideFlags: 0
@@ -1065,6 +1066,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Setting
+  descriptionLoc: SettingDescription
 --- !u!1 &643369089
 GameObject:
   m_ObjectHideFlags: 0
@@ -1467,6 +1469,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: SkillMaker
+  descriptionLoc: SkillMakerDescription
 --- !u!114 &799178608
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1995,6 +1998,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: CharacterMaker
+  descriptionLoc: CharacterMakerDescription
 --- !u!1 &1364395838
 GameObject:
   m_ObjectHideFlags: 0
@@ -2704,6 +2708,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MergeExport
+  descriptionLoc: MergeExportDescription
 --- !u!114 &1916327259
 MonoBehaviour:
   m_ObjectHideFlags: 0

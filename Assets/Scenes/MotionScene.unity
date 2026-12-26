@@ -312,6 +312,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionPlayPause
+  descriptionLoc: MotionPlayPauseDescription
 --- !u!114 &37746166
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -484,6 +485,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionNew
+  descriptionLoc: MotionNewDescription
 --- !u!114 &74309579
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1128,6 +1130,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionAddBall
+  descriptionLoc: MotionAddBallDescription
 --- !u!114 &156012120
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1379,6 +1382,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionSaveApply
+  descriptionLoc: MotionSaveApplyDescription
 --- !u!114 &178265001
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2599,6 +2603,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionPasteKey
+  descriptionLoc: MotionPasteKeyDescription
 --- !u!114 &320245794
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2931,6 +2936,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionAppearance
+  descriptionLoc: MotionAppearanceDescription
 --- !u!114 &335929843
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5687,6 +5693,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionAddCharacter
+  descriptionLoc: MotionAddCharacterDescription
 --- !u!114 &697899777
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -6485,6 +6492,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionSave
+  descriptionLoc: MotionSaveDescription
 --- !u!114 &880241775
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8560,6 +8568,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionRotate
+  descriptionLoc: MotionRotateDescription
 --- !u!114 &1134984468
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9840,6 +9849,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionCopyKey
+  descriptionLoc: MotionCopyKeyDescription
 --- !u!114 &1290677635
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -10473,6 +10483,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionMove
+  descriptionLoc: MotionMoveDescription
 --- !u!114 &1415183452
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -10566,6 +10577,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionAddKey
+  descriptionLoc: MotionAddKeyDescription
 --- !u!114 &1422235089
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12575,6 +12587,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionLoad
+  descriptionLoc: MotionLoadDescription
 --- !u!114 &1666739026
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12866,6 +12879,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionDeleteKey
+  descriptionLoc: MotionDeleteKeyDescription
 --- !u!114 &1717391060
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -13459,6 +13473,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionFocusSelection
+  descriptionLoc: MotionFocusSelectionDescription
 --- !u!114 &1766491959
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14188,6 +14203,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionDeleteObject
+  descriptionLoc: MotionDeleteObjectDescription
 --- !u!114 &1917101871
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16028,6 +16044,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionBack
+  descriptionLoc: MotionBackDescription
 --- !u!114 &2141195517
 MonoBehaviour:
   m_ObjectHideFlags: 0

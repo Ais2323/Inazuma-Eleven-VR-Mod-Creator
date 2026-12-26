@@ -2871,6 +2871,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionImport
+  descriptionLoc: MotionImportDescription
 --- !u!114 &129958431
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3043,6 +3044,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: HissatsuAutoTranslate
+  descriptionLoc: HissatsuAutoTranslateDescription
 --- !u!114 &139279208
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3419,6 +3421,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: HissatsuNormalAnimation
+  descriptionLoc: HissatsuNormalAnimationDescription
 --- !u!114 &188442222
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5607,6 +5610,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: HissatsuNewMotion
+  descriptionLoc: HissatsuNewMotionDescription
 --- !u!114 &377462237
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -10062,6 +10066,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Add
+  descriptionLoc: AddDescription
 --- !u!114 &734634055
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17025,6 +17030,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: HissatsuInfo
+  descriptionLoc: HissatsuInfoDescription
 --- !u!1 &1404098686
 GameObject:
   m_ObjectHideFlags: 0
@@ -17226,6 +17232,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Load
+  descriptionLoc: LoadDescription
 --- !u!114 &1415843852
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -17394,6 +17401,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: HissatsuRemoveClip
+  descriptionLoc: HissatsuRemoveClipDescription
 --- !u!114 &1418391449
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -18583,6 +18591,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionEdit
+  descriptionLoc: MotionEditDescription
 --- !u!114 &1495165400
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -22826,6 +22835,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectEdit
+  descriptionLoc: EffectEditDescription
 --- !u!114 &1852264721
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -23997,6 +24007,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: Save
+  descriptionLoc: SaveDescription
 --- !u!114 &1949563795
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -26066,6 +26077,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: HissatsuSelectSourceSkill
+  descriptionLoc: HissatsuSelectSourceSkillDescription
 --- !u!1 &2072314607
 GameObject:
   m_ObjectHideFlags: 0

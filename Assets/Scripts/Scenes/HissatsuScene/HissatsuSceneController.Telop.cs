@@ -34,6 +34,8 @@ public sealed partial class HissatsuSceneController {
         Button Add(string key,Action action){var button=Instantiate(autoTranslateButton,parent,false);DisableTelopLocalization(button.gameObject);button.name=key;button.onClick=new Button.ButtonClickedEvent();PrepareTelopLabel(button.GetComponentInChildren<Text>(),key);TelopHeight(button.gameObject,28);button.onClick.AddListener(()=>action());return button;}
         telopImport=Add("HissatsuTelopImport",ImportTelop);telopRemove=Add("HissatsuTelopRemove",()=>{if(CurrentInfo==null)return;CurrentInfo.telopPng=null;QueueTelop();});telopExport=Add("HissatsuTelopExport",ExportTelop);
         voicePicker=Add("VoicePick",PickVoice);voiceReset=Add("VoiceReset",()=>SetVoice(null));
+        foreach(var button in new[]{telopImport,telopRemove,telopExport,voicePicker,voiceReset})
+            LocalizationObject.Describe(button,button.name+"Description");
         var timingControls=InitializeTelopTiming(parent);
         // Put the title controls directly after the existing description.
         int insert=skillDescriptionInput.transform.GetSiblingIndex()+1;

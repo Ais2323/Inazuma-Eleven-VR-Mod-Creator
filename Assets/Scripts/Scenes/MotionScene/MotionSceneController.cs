@@ -67,7 +67,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   timeSlider.wholeNumbers=true;timeSlider.onValueChanged.AddListener(v=>{if(!refreshing)SetFrame(Mathf.RoundToInt(v));});
   lengthInput.onEndEdit.AddListener(s=>{if(Effects!=null){RefreshInspector();return;}if(!Parse(s,out var seconds)||seconds<1f/60||seconds>int.MaxValue/60f){RefreshInspector();return;}Edit(()=>doc.lengthFrames=Math.Max(1,Mathf.RoundToInt(seconds*60)));});
   nameInput.onEndEdit.AddListener(s=>{if(Selected!=null&&bone=="")Edit(()=>Selected.name=s);});
-  roleDropdown.ClearOptions();roleDropdown.AddOptions(new[]{"MotionInitiator","MotionPartner","MotionOpponent","MotionOpponentKeeper"}.Select(T).ToList());
+  LocalizationObject.BindOptions(roleDropdown,"MotionScene","MotionInitiator","MotionPartner","MotionOpponent","MotionOpponentKeeper");
   roleDropdown.onValueChanged.AddListener(i=>{if(refreshing||Selected?.kind!=MotionObjectKind.Character)return;var role=(MotionCharacterRole)i;if((role==MotionCharacterRole.Initiator||role==MotionCharacterRole.OpponentKeeper)&&doc.objects.Any(o=>o!=Selected&&o.kind==MotionObjectKind.Character&&o.role==role)){AppLog.Warning(T("MotionRoleUnique"),this);RefreshInspector();return;}Edit(()=>Selected.role=role);});
   boneLock.onValueChanged.AddListener(v=>{if(!refreshing&&Selected!=null)Edit(()=>{Selected.lockBoneLength=v;ResetAimTarget();});});
   shotView.onValueChanged.AddListener(_=>Evaluate());

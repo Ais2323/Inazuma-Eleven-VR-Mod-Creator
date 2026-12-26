@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 
-public sealed class CharacterExportController : MonoBehaviour
+public sealed class CharacterExportController : BaseUIController
 {
     public Camera viewCamera;
     UniformMakerController outfit;
@@ -30,10 +30,25 @@ public sealed class CharacterExportController : MonoBehaviour
     Font font;
     static string T(string key) => LocalizationManager.GetText("Full"+key);
 
-    void Start()
+    string displayLanguage;
+    bool loadedPlayer;
+
+    protected override void Start()
     {
         BuildUI();
+        displayLanguage=LocalizationManager.NowLoc;
+        base.Start();
         Loading.Perform(Initialize,"LoadingInitialize");
+    }
+
+    public override void UpdateLocalization()
+    {
+        if(displayLanguage==LocalizationManager.NowLoc || catalog==null || id==null)return;
+        displayLanguage=LocalizationManager.NowLoc;
+        catalog.RefreshNames();
+        if(!loadedPlayer)player=catalog.Names[id];
+        UpdateStatus();
+        Show(tab,true);
     }
 
     internal void Initialize()
@@ -48,6 +63,7 @@ public sealed class CharacterExportController : MonoBehaviour
     void SelectPlayer(string key, CharacterMakerDocument doc, string label)
     {
         catalog.Select(key,doc);
+        loadedPlayer=label!=null;
         player=label??catalog.Names[key];
         id=key;
         SyncAppearance();
@@ -86,8 +102,8 @@ public sealed class CharacterExportController : MonoBehaviour
 
     void BuildAppearance(Transform right)
     {
-        Label(Box(right,"Body",0,.16f,.4f,.065f),T("Body"));
-        ButtonAt(right,T("Default"),.4f,.16f,.6f,.065f,()=>Loading.Perform(()=>ChangeBody(0),"LoadingModel"));
+        LocalizedLabel(Box(right,"Body",0,.16f,.4f,.065f),"Body");
+        LocalizedButton(right,"Default",.4f,.16f,.6f,.065f,()=>Loading.Perform(()=>ChangeBody(0),"LoadingModel"));
         for(int i=0;i<8;i++){
             int type=i+1;
             bodies[i]=ButtonAt(right,type.ToString(),i%4*.25f,.225f+i/4*.07f,.25f,.07f,
@@ -133,14 +149,19 @@ public sealed class CharacterExportController : MonoBehaviour
     void Refresh(bool frame=false)
     {
         export.interactable=false;
-        status.text=T("Player")+"  "+player+"\n"+T(clothes==null?"Kit":"Clothes")+"  "+(clothes?.Name??kitName??KitLabel(uniform))+"\n"+T("Shoes")+"  "+ShoeLabel(shoes);
+        UpdateStatus();
         for(int i=0;i<4;i++)variants[i].interactable=clothes==null && i!=(i<2?side:role+2);
         catalog.Preview(outfit,uniform,kit,clothes==null?side:0,clothes==null?role:0,shoes,clothes?.Id??0);
         if(frame)outfit.FrameFullBody();
         export.interactable=true;
     }
 
-    void Show(int value)
+    void UpdateStatus()
+    {
+        status.text=T("Player")+"  "+player+"\n"+T(clothes==null?"Kit":"Clothes")+"  "+(clothes?.Name??kitName??KitLabel(uniform))+"\n"+T("Shoes")+"  "+ShoeLabel(shoes);
+    }
+
+    void Show(int value,bool keepFilter=false)
     {
         if(catalog==null)return;
         tab=value;
@@ -165,8 +186,10 @@ public sealed class CharacterExportController : MonoBehaviour
             foreach(var key in catalog.Shoes.Keys.Where(k=>catalog.Shoe(k)!=null)
                 .GroupBy(k=>(catalog.Shoe(k).Text(0),catalog.ShoeTexture(k))).Select(g=>g.OrderByDescending(k=>catalog.Uniforms.ShoeTextIds.ContainsKey(k)).First()).OrderBy(k=>ShoeLabel(k)))Add(key);
         }
-        search.SetTextWithoutNotify("");
-        Filter("");
+        int savedPage=page;
+        if(!keepFilter)search.SetTextWithoutNotify("");
+        Filter(search.text);
+        if(keepFilter)Page(savedPage);
     }
 
     void Filter(string query)
@@ -240,6 +263,20 @@ public sealed class CharacterExportController : MonoBehaviour
         return t;
     }
 
+    Text LocalizedLabel(RectTransform rect,string key,int size=19)
+    {
+        var label=Label(rect,"",size);
+        LocalizationObject.BindText(label,"Full"+key,"Common");
+        return label;
+    }
+
+    Button LocalizedButton(Transform parent,string key,float x,float y,float w,float h,Action action,bool primary=false)
+    {
+        var button=ButtonAt(parent,key,x,y,w,h,action,primary);
+        LocalizationObject.BindText(Caption(button),"Full"+key,"Common");
+        return button;
+    }
+
     static Text Caption(Button b)=>b.GetComponentInChildren<Text>(true);
     Button ButtonAt(Transform parent,string label,float x,float y,float w,float h,Action action,bool primary=false)
     {
@@ -261,18 +298,19 @@ public sealed class CharacterExportController : MonoBehaviour
     {
         font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         gameObject.AddComponent<Image>().color=new Color32(28,31,36,255);
-        Label(Box(transform,"Title",0,0,.25f,.08f),T("Title"),24);
-        ButtonAt(transform,T("Reset"),.26f,0,.16f,.08f,()=>outfit.FrameFullBody());
-        export=ButtonAt(transform,T("Export"),.75f,0,.15f,.08f,Export,true);
+        LocalizedLabel(Box(transform,"Title",0,0,.25f,.08f),"Title",24);
+        LocalizedButton(transform,"Reset",.26f,0,.16f,.08f,()=>outfit.FrameFullBody());
+        export=LocalizedButton(transform,"Export",.75f,0,.15f,.08f,Export,true);
+        LocalizationObject.Describe(export,"FullExportDescription");
         export.interactable=false;
-        ButtonAt(transform,T("Back"),.90f,0,.1f,.08f,()=>ScenePageCache.Open("MainScene"));
+        LocalizedButton(transform,"Back",.90f,0,.1f,.08f,()=>ScenePageCache.Open("MainScene"));
         var left=Box(transform,"Library",0,.08f,.25f,.92f);
         left.gameObject.AddComponent<Image>().color=panel;
         string[] categories={"Player","Kit","Clothes","Shoes"};
         float width=1f/categories.Length;
         for(int i=0;i<categories.Length;i++){
             int k=i;
-            tabs.Add(ButtonAt(left,T(categories[i]),i*width,0,width,.07f,()=>Show(k)));
+            tabs.Add(LocalizedButton(left,categories[i],i*width,0,width,.07f,()=>Show(k)));
         }
         var input=Box(left,"Filter",0,.07f,1,.07f);
         input.gameObject.AddComponent<Image>().color=Color.white;
@@ -281,9 +319,10 @@ public sealed class CharacterExportController : MonoBehaviour
         search.textComponent.color=Color.black;
         search.textComponent.alignment=TextAnchor.MiddleLeft;
         search.textComponent.resizeTextForBestFit=false;
-        var hint=Label(Box(input,"Hint",0,0,1,1),T("Search"));hint.color=Color.gray;
+        var hint=LocalizedLabel(Box(input,"Hint",0,0,1,1),"Search");hint.color=Color.gray;
         search.placeholder=hint;search.onValueChanged.AddListener(Filter);
         load=ButtonAt(left,T("LoadPlayer"),0,.14f,1,.07f,Open,true);
+        LocalizationObject.Describe(load,"FullLoadDescription");
         for(int i=0;i<12;i++){
             int k=i;
             rows.Add(ButtonAt(left,"",0,.21f+i*.06f,1,.06f,()=>{
@@ -299,7 +338,7 @@ public sealed class CharacterExportController : MonoBehaviour
         string[] modes={"Home","Away","PlayerRole","Keeper"};
         for(int i=0;i<4;i++){
             int k=i;
-            variants.Add(ButtonAt(right,T(modes[i]),(i%2)*.5f,(i/2)*.08f,.5f,.08f,()=>{
+            variants.Add(LocalizedButton(right,modes[i],(i%2)*.5f,(i/2)*.08f,.5f,.08f,()=>{
                 if(catalog==null)return;
                 if(k<2)side=k;else role=k-2;
                 Loading.Perform(()=>Refresh(),"LoadingModel");
@@ -308,7 +347,7 @@ public sealed class CharacterExportController : MonoBehaviour
         BuildAppearance(right);
         status=Label(Box(right,"Info",.04f,.63f,.92f,.22f),"",17);
         status.alignment=TextAnchor.UpperLeft;
-        Label(Box(right,"Help",.04f,.86f,.92f,.13f),T("Help"),16);
+        LocalizedLabel(Box(right,"Help",.04f,.86f,.92f,.13f),"Help",16);
         var screen=Box(transform,"Preview",.25f,.08f,.5f,.92f);
         var view=screen.gameObject.AddComponent<PreviewCameraController>();
         view.allowPan=true;view.previewCamera=viewCamera;

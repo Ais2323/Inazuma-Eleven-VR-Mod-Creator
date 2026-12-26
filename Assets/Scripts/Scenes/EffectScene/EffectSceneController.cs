@@ -1,6 +1,6 @@
 using System;using System.Collections;using System.Collections.Generic;using System.IO;using System.Linq;using G4Composition;using SFB;using UnityEngine;using UnityEngine.UI;
 
-public sealed partial class EffectSceneController:MonoBehaviour {
+public sealed partial class EffectSceneController:BaseUIController {
  public MotionSceneController editor;
  public GameObject addPanel;public Button selectSkillButton,commonButton,closeAddButton;
  public HissatsuSkillPicker skillPicker;public Dropdown cutDropdown;

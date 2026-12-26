@@ -955,6 +955,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionPlayPause
+  descriptionLoc: MotionPlayPauseDescription
 --- !u!114 &37746166
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1767,6 +1768,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionNew
+  descriptionLoc: MotionNewDescription
 --- !u!114 &74309579
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1860,6 +1862,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectAssemblyManage
+  descriptionLoc: EffectAssemblyManageDescription
 --- !u!114 &87191442
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -3983,6 +3986,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionAddBall
+  descriptionLoc: MotionAddBallDescription
 --- !u!114 &156012120
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -4775,6 +4779,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionSaveApply
+  descriptionLoc: MotionSaveApplyDescription
 --- !u!114 &178265001
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8227,6 +8232,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectColorEdit
+  descriptionLoc: EffectColorEditDescription
 --- !u!114 &313815345
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8583,6 +8589,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectAssemblyApply
+  descriptionLoc: EffectAssemblyApplyDescription
 --- !u!114 &317038411
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -8676,6 +8683,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionPasteKey
+  descriptionLoc: MotionPasteKeyDescription
 --- !u!114 &320245794
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9974,6 +9982,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectAssemblyCreate
+  descriptionLoc: EffectAssemblyCreateDescription
 --- !u!114 &370874306
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -14325,6 +14334,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectAssemblyDissolve
+  descriptionLoc: EffectAssemblyDissolveDescription
 --- !u!114 &565757301
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -16723,6 +16733,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionAddCharacter
+  descriptionLoc: MotionAddCharacterDescription
 --- !u!114 &697899777
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -20563,6 +20574,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionSave
+  descriptionLoc: MotionSaveDescription
 --- !u!114 &880241775
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -24375,6 +24387,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectSourceUsePreview
+  descriptionLoc: EffectSourceUsePreviewDescription
 --- !u!114 &1013341713
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -27083,6 +27096,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionRotate
+  descriptionLoc: MotionRotateDescription
 --- !u!114 &1134984468
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -29193,6 +29207,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectExportTexture
+  descriptionLoc: EffectExportTextureDescription
 --- !u!114 &1236107208
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -29745,6 +29760,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectImportTexture
+  descriptionLoc: EffectImportTextureDescription
 --- !u!114 &1270071425
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -30189,6 +30205,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionCopyKey
+  descriptionLoc: MotionCopyKeyDescription
 --- !u!114 &1290677635
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -30282,6 +30299,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectAssemblyAuto
+  descriptionLoc: EffectAssemblyAutoDescription
 --- !u!114 &1299842234
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -32374,6 +32392,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionMove
+  descriptionLoc: MotionMoveDescription
 --- !u!114 &1415183452
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -32542,6 +32561,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionAddKey
+  descriptionLoc: MotionAddKeyDescription
 --- !u!114 &1422235089
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -36127,6 +36147,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectSelectTechnique
+  descriptionLoc: EffectSelectTechniqueDescription
 --- !u!114 &1577025817
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -37374,6 +37395,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionLoad
+  descriptionLoc: MotionLoadDescription
 --- !u!114 &1666739026
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -38281,6 +38303,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionDeleteKey
+  descriptionLoc: MotionDeleteKeyDescription
 --- !u!114 &1717391060
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -40333,6 +40356,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionFocusSelection
+  descriptionLoc: MotionFocusSelectionDescription
 --- !u!114 &1766491959
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -41282,6 +41306,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectCommon
+  descriptionLoc: EffectCommonDescription
 --- !u!114 &1809073346
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -42631,6 +42656,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectAssetExpand
+  descriptionLoc: EffectAssetExpandDescription
 --- !u!114 &1884509161
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -43252,6 +43278,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionDeleteObject
+  descriptionLoc: MotionDeleteObjectDescription
 --- !u!114 &1917101871
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -43893,6 +43920,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectImportFbx
+  descriptionLoc: EffectImportFbxDescription
 --- !u!114 &1932485042
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -44525,6 +44553,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectQuad
+  descriptionLoc: EffectQuadDescription
 --- !u!114 &1982541299
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -45000,6 +45029,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectColorNative
+  descriptionLoc: EffectColorNativeDescription
 --- !u!114 &2005098405
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -45899,6 +45929,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: EffectAssetAdd
+  descriptionLoc: EffectAssetAddDescription
 --- !u!114 &2059299061
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -48350,6 +48381,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LocalizationObject
   targetLoc: MotionBack
+  descriptionLoc: MotionBackDescription
 --- !u!114 &2141195517
 MonoBehaviour:
   m_ObjectHideFlags: 0

@@ -35,6 +35,7 @@ public sealed partial class HissatsuSceneController
         InitializeInfoSettings();
         InitializeTelop();
         if(clipTemplate!=null)clipTemplate.SetActive(false);
+        LocalizationObject.Describe(clipAddButton,"ClipAddDescription");
         if(clipAddButton!=null)clipAddButton.onClick.AddListener(OpenClipPicker);
         InitializeClipPicker();
         if(addButton!=null)addButton.onClick.AddListener(OnClickAdd);
@@ -105,6 +106,8 @@ public sealed partial class HissatsuSceneController
             select.onClick.AddListener(()=>SelectClip(index));
             var previous=row.transform.Find("MovePrev").GetComponent<Button>();previous.interactable=i>0;previous.onClick.AddListener(()=>MoveClip(index,-1));
             var next=row.transform.Find("MoveNext").GetComponent<Button>();next.interactable=i<Sequence.clips.Count-1;next.onClick.AddListener(()=>MoveClip(index,1));
+            LocalizationObject.Describe(previous,"MovePrevDescription");
+            LocalizationObject.Describe(next,"MoveNextDescription");
         }
     }
     internal void SelectMode(int index)
