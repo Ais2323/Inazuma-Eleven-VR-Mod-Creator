@@ -3,7 +3,7 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
 // Serve the complete authored local pose, including held identity scales. The
 // framework's GLB importer can omit those and leave a slot's old pose channels.
 internal static class HissatsuAuthoredActorBanks {
- internal static Dictionary<string,string> Write(byte[] glb,int frames,string cut,string root,string key,MotionMakerDocument doc){
+ internal static Dictionary<string,Dictionary<string,byte[]>> Build(byte[] glb,int frames,string cut,MotionMakerDocument doc){
   int jsonSize=BitConverter.ToInt32(glb,12),binary=28+jsonSize;
   var json=JObject.Parse(Encoding.UTF8.GetString(glb,20,jsonSize));var nodes=(JArray)json["nodes"];
   var action=json["animations"].First(a=>(string)a["name"]=="motion");
@@ -14,7 +14,7 @@ internal static class HissatsuAuthoredActorBanks {
    int start=binary+(view.Value<int?>("byteOffset")??0);
    start+=accessor.Value<int?>("byteOffset")??0;var values=new float[frames*components];Buffer.BlockCopy(glb,start,values,0,values.Length*4);return values;
   }
-  var result=new Dictionary<string,string>();
+  var result=new Dictionary<string,Dictionary<string,byte[]>>();
   foreach(var skin in json["skins"].Where(s=>((string)s["name"]).StartsWith("c000",StringComparison.Ordinal))){
    string actor=(string)skin["name"];var tracks=new List<G4AnimationBank.Track>();
    foreach(int node in skin["joints"].Select(j=>(int)j)){
@@ -28,9 +28,9 @@ internal static class HissatsuAuthoredActorBanks {
     for(int axis=0;axis<3;axis++){int a=axis;track.Curves.Add(Curve(1+a,f=>new Vector4(scale[f*3+a],0,0,0)));track.Curves.Add(Curve(10+a,f=>new Vector4(position[f*3+a],0,0,0)));}
     track.Curves.Add(Curve(9,f=>new Vector4(rotation[f*4],rotation[f*4+1],rotation[f*4+2],rotation[f*4+3])));tracks.Add(track);
    }
-   string relative="event/cm_authored_banks/"+key+"/"+actor+"_"+cut+".g4pk";var bank=HissatsuAnimationWriter.Bank("G4MT",cut,frames,tracks);
+   var bank=HissatsuAnimationWriter.Bank("G4MT",cut,frames,tracks);
    var character=MotionCast.Characters(doc)[int.Parse(System.Text.RegularExpressions.Regex.Match(actor,@"_s(\d{2})_").Groups[1].Value)];int family=actor[4]-'0';
-   string path=Path.Combine(root,"data/common",relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllBytes(path,HissatsuAnimationWriter.Package(new Dictionary<string,byte[]>{{"G4MT",bank},{"G4MA",MotionExpressions.Bank(MotionBodyVariants.ForExport(character,family),frames,cut)}},actor));result.Add(actor,"data/common/"+relative);
+   result.Add(actor,new(){{"G4MT",bank},{"G4MA",MotionExpressions.Bank(MotionBodyVariants.ForExport(character,family),frames,cut)}});
   }
   return result;
  }

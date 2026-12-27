@@ -212,7 +212,7 @@ internal static class HissatsuFantasyExporter
                     Loading.UpdateProgress(35+55*completed/total);yield return null;
                 }
                 animations.Append("]\n");
-                nativeTracks.Add(doc.isNew?qualified:source.Resource,suffix=="normal"?"event_id_name":"fail_event_id_name",sequence,native,authored,local);
+                nativeTracks.Add(root,Token(modNamespace+":"+local+":"+sceneRevision),doc.isNew?qualified:source.Resource,suffix=="normal"?"event_id_name":"fail_event_id_name",sequence,native,authored,local);
                 ready(modNamespace+"."+local);
             }
             string normal=null,alternate=null;
@@ -275,8 +275,7 @@ internal static class HissatsuFantasyExporter
         if(hasSounds)Write(root,"content/sounds/hissatsumaker.toml",sounds.ToString());
         if(hasShop)Write(root,"content/shops/hissatsumaker.toml",shop.ToString());
         if(manualNumbers.Count>0)Write(root,"Framework/NumberPins/hissatsumaker_manuals.toml",manualPins.ToString());
-        nativeTracks.Write(root,modNamespace);
-        HissatsuAudioExport.WriteVoiceFilters(root,voiceFilters);
+        nativeTracks.Write(root,modNamespace,voiceFilters);
         HissatsuShopUnlocks.Write(root,freeTechniques);
     }
     static void Write(string root,string relative,string text){string path=Path.Combine(root,relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,text.Replace("\r\n","\n").Replace("\r","\n"),new UTF8Encoding(false));}

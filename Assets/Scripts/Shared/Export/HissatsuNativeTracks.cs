@@ -28,8 +28,66 @@ internal sealed class HissatsuNativeTracks
         }
         return paths.OrderBy(p=>p,StringComparer.Ordinal);
     }
-    internal void Add(string skill,string field,HissatsuClipSequence sequence,string native,HissatsuAuthoredExport authored=null,string local=null)
+    // VRFW's generated cut timeline starts at 1000. Shift key indices once on
+    // export, preserving shared keys, duplicate step frames and alignment bytes.
+    internal static void PlaceBank(byte[] bytes,int start)
     {
+        var b=new G4ModelParser.Binary(bytes,"Technique track");
+        int h=b.U16(4),shift=b.U8(54);
+        if(b.U16(32)!=1||shift>4)throw new InvalidDataException("Invalid technique track layout.");
+        int delta=checked(1000+start-b.U16(h));
+        if(delta==0)return;
+        void Shift(int at){
+            int value=checked(b.U16(at)+delta);
+            if((uint)value>ushort.MaxValue)throw new InvalidDataException("Technique track exceeds the native frame range.");
+            bytes[at]=(byte)(value&255);bytes[at+1]=(byte)(value>>8);
+        }
+        Shift(h);Shift(h+2);
+        int infos=h+(b.U16(36)<<shift)*4,channels=h+(b.U16(38)<<shift)*4;
+        int keys=h+(b.U16(48)<<(shift*2))*4;
+        int first=b.U16(h+4)+(b.U8(h+10)<<16);
+        var visited=new HashSet<int>();
+        for(int i=first;i<first+b.U16(h+6);i++){
+            int info=infos+i*8;
+            int channel=b.U16(info+2)+(b.U8(info+5)<<16);
+            for(int j=0;j<b.U8(info+4);j++){
+                int c=checked(channels+(channel+j)*20);
+                int index=b.Int(c+8),count=b.Int(c+16);
+                for(int k=0;k<count;k++){
+                    int at=checked(keys+(index+k)*2);
+                    if(visited.Add(at))Shift(at);
+                }
+            }
+        }
+    }
+    // One binary resource per animation. Lua only references byte ranges, never
+    // a text encoding of every frame. The loader builds the destination later.
+    internal void Add(string root,string resource,string skill,string field,HissatsuClipSequence sequence,string native,HissatsuAuthoredExport authored,string local)
+    {
+        // Keep a single bank intact, but never load an entire multi-cut sequence
+        // into the VRFW Lua heap alongside the generated package.
+        const int chunkLimit=192*1024;
+        string relative="data/common/event/cm_tracks/"+resource;
+        using var data=new MemoryStream();
+        int chunk=0;
+        void FlushChunk(){
+            if(data.Length==0)return;
+            string dest=Path.Combine(root,relative+"_"+chunk+".bin");
+            Directory.CreateDirectory(Path.GetDirectoryName(dest));
+            using(var file=File.Create(dest))data.WriteTo(file);
+            data.SetLength(0);
+            chunk++;
+        }
+        string Store(byte[] bytes){
+            if(data.Length+bytes.Length>chunkLimit)FlushChunk();
+            long offset=data.Position;
+            data.Write(bytes,0,bytes.Length);
+            return "{"+(offset+1)+","+data.Position+","+chunk+"}";
+        }
+        string Bank(byte[] bytes,int start){
+            PlaceBank(bytes,start);
+            return Store(bytes);
+        }
         var packs=new List<string>();var spans=new List<string>();var effects=new List<byte[]>();int timeline=0;
         for(int i=0;i<sequence.clips.Count;i++){
             var clip=sequence.clips[i];
@@ -42,7 +100,10 @@ internal sealed class HissatsuNativeTracks
                 // scene (including its camera) a second time.
                 var doc=clip.hasEffects?clip.effects.motion:clip.authoredMotion;
                 if(doc.objects.Any(o=>MotionBallSource.Needed(doc,o))){doc=doc.Copy();MotionBallSource.Restore(doc);}
-                if(authored!=null)foreach(var actorBank in authored.ActorBanks(local,output))packs.Add("{actor="+Q(actorBank.Key)+",cut="+Q(output)+",banks={G4MT={file="+Q(actorBank.Value)+",fast=true},G4MA={file="+Q(actorBank.Value)+",fast=true}}}");
+                foreach(var actor in authored.TakeActorBanks(local,output)){
+                    var sections=actor.Value.Select(pair=>pair.Key+"="+Bank(pair.Value,start));
+                    packs.Add("{actor="+Q(actor.Key)+",cut="+Q(output)+",banks={"+string.Join(",",sections)+"}}");
+                }
                 effects.Add(HissatsuSourceEffects.Visibility(doc,start,native));
                 var fragment=clip.hasEffects?null:HissatsuSourceEffects.Build(doc,start);
                 if(fragment!=null)effects.Add(fragment);
@@ -51,7 +112,7 @@ internal sealed class HissatsuNativeTracks
                     string actorName=string.IsNullOrEmpty(ball.sourceActor)?"b000001_s00_p00":ball.sourceActor;
                     var bank=HissatsuMotionGlb.BallBank(ball,doc.lengthFrames,output);
                     var visibility=HissatsuMotionGlb.BallVisibility(doc.lengthFrames,output);
-                    packs.Add("{actor="+Q(actorName)+",cut="+Q(output)+",banks={G4MT="+Q(BitConverter.ToString(bank).Replace("-","").ToLowerInvariant())+",G4VS="+Q(BitConverter.ToString(visibility).Replace("-","").ToLowerInvariant())+"}}");
+                    packs.Add("{actor="+Q(actorName)+",cut="+Q(output)+",banks={G4MT="+Bank(bank,start)+",G4VS="+Bank(visibility,start)+"}}");
                 }
                 foreach(string actorName in new[]{"point_eff","point_s00","point_s90"}){
                     string kind=actorName=="point_eff"?"point_eff":"point";
@@ -77,7 +138,7 @@ internal sealed class HissatsuNativeTracks
                             tracks.Add(track);
                         }
                         var bytes=HissatsuAnimationWriter.Bank("G4MT",output,doc.lengthFrames,tracks);
-                        packs.Add("{actor="+Q(actorName)+",cut="+Q(output)+",banks={G4MT="+Q(BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant())+"}}");
+                        packs.Add("{actor="+Q(actorName)+",cut="+Q(output)+",banks={G4MT="+Bank(bytes,start)+"}}");
                     }finally{CharacterManager.DestroyRuntimeObject(actor.Root);}
                 }
                 continue;
@@ -103,7 +164,7 @@ internal sealed class HissatsuNativeTracks
                         Buffer.BlockCopy(replacement,0,bytes,at,replacement.Length);renamed=true;break;
                     }
                     if(!renamed)throw new InvalidDataException("Missing side-bank clip name: "+path);
-                    banks.Add(kind+"="+Q(BitConverter.ToString(bytes).Replace("-","").ToLowerInvariant()));
+                    banks.Add(kind+"="+Bank(bytes,start));
                 }
                 if(banks.Count==0)continue;
                 string name=Path.GetFileNameWithoutExtension(path);
@@ -113,17 +174,35 @@ internal sealed class HissatsuNativeTracks
                 packs.Add("{actor="+Q(actor)+",cut="+Q(output)+",banks={"+string.Join(",",banks)+"}}");
             }
         }
-        if(packs.Count>0||effects.Count>0)events.Add("{skill="+Q(skill)+",field="+Q(field)+",effects={"+(effects.Count==0?"":Q(BitConverter.ToString(HissatsuSourceEffects.Combine(effects)).Replace("-","").ToLowerInvariant()))+"},spans={"+string.Join(",",spans)+"},packs={\n"+string.Join(",\n",packs)+"\n}}");
+        if(packs.Count==0&&effects.Count==0)return;
+        string effect="nil",marker="nil";
+        if(effects.Count>0){
+            var fragment=HissatsuSourceEffects.Combine(effects);
+            effect=Store(fragment);
+            uint digest=5381;
+            foreach(byte value in fragment)digest=unchecked(digest*33+value);
+            marker=Q("CharMakerSourceEffects_"+digest.ToString("x8"));
+        }
+        FlushChunk();
+        events.Add("{skill="+Q(skill)+",field="+Q(field)+",file="+Q(relative)+",effect="+effect+",marker="+marker+",spans={"+string.Join(",",spans)+"},packs={\n"+string.Join(",\n",packs)+"\n}}");
     }
-    internal void Write(string root,string mod)
+    internal void Write(string root,string mod,List<string> voiceFilters)
     {
-        if(events.Count==0)return;
-        string path=Path.Combine(root,"scripts","hissatsumaker_native_tracks.lua");Directory.CreateDirectory(Path.GetDirectoryName(path));
-        File.WriteAllText(path,"-- Generated native face/material/visibility and authored point tracks for this Mod only.\nlocal owner="+Q(mod)+"\nlocal events={\n"+string.Join(",\n",events)+"\n}\n"+Runtime,new UTF8Encoding(false));
-        File.WriteAllText(Path.Combine(root,"scripts","scripts.toml"),"type = \"VRFW.Script\"\nschema = 1\n\n[[script]]\nfile = \"hissatsumaker_native_tracks.lua\"\nbudget = 5000000\n",new UTF8Encoding(false));
+        if(events.Count==0&&voiceFilters.Count==0)return;
+        string dir=Directory.CreateDirectory(Path.Combine(root,"scripts")).FullName;
+        var script=new StringBuilder();
+        if(voiceFilters.Count>0)
+            script.Append("do\nlocal events={").Append(string.Join(",\n",voiceFilters)).Append("}\n").Append(HissatsuAudioExport.VoiceFilter).Append("\nend\n");
+        if(events.Count>0)
+            script.Append("local owner=").Append(Q(mod)).Append("\nlocal events={\n").Append(string.Join(",\n",events)).Append("\n}\n").Append(Runtime);
+        File.WriteAllText(Path.Combine(dir,"hissatsumaker.lua"),script.ToString(),new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(dir,"scripts.toml"),"type = \"VRFW.Script\"\nschema = 1\n\n[[script]]\nfile = \"hissatsumaker.lua\"\nbudget = 5000000\n",new UTF8Encoding(false));
     }
     internal const string Runtime=@"
-local info,warn=VRFW.logger('hissatsumaker_native_tracks')
+local info,warn=VRFW.logger('hissatsumaker')
+local jobs=VRFW.job
+local sliced=jobs and jobs.start and jobs.step
+local function step() if sliced then jobs.step() end end
 local function u16(s,p)
   local a,b=s:byte(p+1,p+2); assert(b,'truncated u16'); return a+b*256
 end
@@ -134,9 +213,6 @@ local function le(n,w)
   local s={}; for i=1,w do s[i]=string.char(n%256); n=math.floor(n/256) end; return table.concat(s)
 end
 local function put(s,p,v) return s:sub(1,p)..v..s:sub(p+#v+1) end
-local hexbytes={}
-for i=0,255 do hexbytes[string.format('%02x',i)]=string.char(i) end
-local function unhex(s) return (s:gsub('%x%x',hexbytes)) end
 local function blocks(s)
   assert(s:sub(1,4)=='G4PK','not a G4PK')
   local t,n=u16(s,4),u32(s,32); assert(n>0 and n<256 and t+n*8<=#s,'invalid package table')
@@ -147,53 +223,6 @@ local function blocks(s)
     out[s:sub(at+1,at+4)]={at=at,size=size,index=i}
   end
   return out,t,n
-end
-local function relocate(bank,target,fast)
-  assert(u16(bank,32)==1 and u16(target,32)==1,'expected one side-bank clip')
-  local h,th=u16(bank,4),u16(target,4)
-  local a,b=u16(bank,h),u16(bank,h+2)
-  local ta,tb=u16(target,th),u16(target,th+2)
-  assert(b-a==tb-ta,'side-bank interval differs from the full source cut')
-  local delta=ta-a
-  if delta==0 then return bank end
-  bank=put(bank,h,le(ta,2)..le(tb,2))
-  local shift=bank:byte(55)
-  local channels=h+u16(bank,38)*2^shift*4
-  local keys=h+u16(bank,48)*2^(shift*2)*4
-  local infos=h+u16(bank,36)*2^shift*4
-  if fast then
-    local values=h+u16(bank,50)*2^(shift*2)*4
-    assert(values>=keys,'authored key/value order')
-    local lookup={}
-    for frame=a,b do local value=frame+delta;assert(value>=0 and value<=65535,'authored key out of range');lookup[le(frame,2)]=le(value,2) end
-    local changed=bank:sub(keys+1,values):gsub('..',lookup)
-    return bank:sub(1,keys)..changed..bank:sub(values+1)
-  end
-  local first=u16(bank,h+4)+bank:byte(h+11)*65536
-  local changed,positions={},{}
-  for i=first,first+u16(bank,h+6)-1 do
-    local at=infos+i*8
-    local ch=u16(bank,at+2)+bank:byte(at+6)*65536
-    for j=ch,ch+bank:byte(at+5)-1 do
-      local c=channels+j*20
-      for k=u32(bank,c+8),u32(bank,c+8)+u32(bank,c+16)-1 do
-        if not changed[k] then
-          local p=keys+k*2;local v=u16(bank,p)+delta
-          assert(v>=0 and v<=65535,'side-bank key out of range')
-          positions[#positions+1]=p;changed[k]=le(v,2)
-        end
-      end
-    end
-  end
-  table.sort(positions)
-  local pieces,at={},1
-  for _,p in ipairs(positions) do
-    pieces[#pieces+1]=bank:sub(at,p)
-    pieces[#pieces+1]=changed[(p-keys)/2]
-    at=p+3
-  end
-  pieces[#pieces+1]=bank:sub(at)
-  return table.concat(pieces)
 end
 local function add_sections(bytes,missing)
   local bs,t,n=blocks(bytes)
@@ -227,42 +256,54 @@ local function add_sections(bytes,missing)
   result=put(result,36,le(n,2)..le((hashes-t)/4,2)..le((lookup-t)/4,2)..le((names-t)/4,2))
   blocks(result);return result
 end
-local function patch(bytes,replacements)
-  local bs,t,n=blocks(bytes);local original=bytes;local added,missing={},{};local length=#bytes
+local function read_track(prefix,range)
+  local path=prefix..'_'..range[3]..'.bin'
+  local data=assert(VRFW.files.game_read(path),'missing technique tracks: '..path)
+  assert(#data>=range[2],'truncated technique tracks: '..path)
+  return data:sub(range[1],range[2])
+end
+local function patch(bytes,replacements,prefix)
+  local bs,t,n=blocks(bytes);local added,missing={},{};local length=#bytes
+  local header=bytes:sub(1,t+n*8)
   for _,kind in ipairs({'G4MT','G4MA','G4VS','G4TP'}) do
-    local hex,b=replacements[kind],bs[kind]
-    if hex then
-      local interval=(type(hex)=='table' and hex.fast and bs.G4MT) or b or bs.G4MT;assert(interval,'missing bank interval')
-      local old=original:sub(interval.at+1,interval.at+interval.size)
-      local replacement
-      if type(hex)=='table' then
-        local source,why=VRFW.files.game_read(hex.file);assert(type(source)=='string','authored pose file: '..tostring(why))
-        local sections=blocks(source);local section=sections[kind];assert(section,'authored pose block missing')
-        replacement=source:sub(section.at+1,section.at+section.size)
-      else replacement=unhex(hex) end
-      local native=relocate(replacement,old,type(hex)=='table' and hex.fast)
+    local range,b=replacements[kind],bs[kind]
+    if range then
+      -- Authored face tracks follow the actor motion even if the template
+      -- material bank has its own interval.
+      local interval=(kind=='G4MA' and replacements.G4MT and bs.G4MT) or b or bs.G4MT
+      assert(interval,'missing bank interval')
+      local native=read_track(prefix,range)
+      assert(native:sub(1,4)==kind,'invalid technique bank')
+      local h,th=u16(native,4),interval.at+u16(bytes,interval.at+4)
+      assert(u32(native,h)==u32(bytes,th),'unexpected generated cut interval')
       if not b then
         missing[#missing+1]={kind=kind,data=native}
-      elseif native~=old then
+      elseif #native~=b.size or native~=bytes:sub(b.at+1,b.at+b.size) then
         local pad=(64-length%64)%64
-        added[#added+1]=string.rep(string.char(0),pad)..native
+        added[#added+1]=string.rep(string.char(0),pad)
+        added[#added+1]=native
         length=length+pad
-        bytes=put(bytes,t+b.index*4,le((length-t)/4,4))
-        bytes=put(bytes,t+(n+b.index)*4,le(#native,4))
+        header=put(header,t+b.index*4,le((length-t)/4,4))
+        header=put(header,t+(n+b.index)*4,le(#native,4))
         length=length+#native
       end
     end
   end
-  if #added==0 and #missing==0 then return original end
-  bytes=put(bytes,12,le(length-u16(bytes,4),4))..table.concat(added)
+  if #added==0 and #missing==0 then return bytes end
+  if #added>0 then
+    header=put(header,12,le(length-t,4))
+    bytes=header..bytes:sub(#header+1)..table.concat(added)
+  end
   if #missing>0 then bytes=add_sections(bytes,missing) end
   blocks(bytes);return bytes
 end
 local function visible_actors(bytes,spans)
   local strings=u32(bytes,4)
-  local function parse(width)
+  local function parse()
+    local width=4 -- merge_effects already validates the 32-bit event layout
     local cursor,frame,command=16,0,0;local positions={}
     for row=1,u32(bytes,0) do
+      if row%128==0 then step() end
       assert(cursor+5<=strings,'truncated cfg row')
       local hash,n=u32(bytes,cursor),bytes:byte(cursor+5);local types=cursor+5
       cursor=math.floor((types+math.floor((n+3)/4)+3)/4)*4
@@ -284,11 +325,10 @@ local function visible_actors(bytes,spans)
     assert(cursor<=strings and strings-cursor<16,'invalid cfg rows')
     return positions
   end
-  local ok,positions=pcall(parse,4);local width=4
-  if not ok then positions=parse(8);width=8 end
+  local positions=parse()
   if #positions==0 then return bytes end
   local pieces,at={},1
-  for _,p in ipairs(positions) do pieces[#pieces+1]=bytes:sub(at,p);pieces[#pieces+1]=le(1,width);at=p+width+1 end
+  for _,p in ipairs(positions) do pieces[#pieces+1]=bytes:sub(at,p);pieces[#pieces+1]=le(1,4);at=p+5 end
   pieces[#pieces+1]=bytes:sub(at);return table.concat(pieces)
 end
 -- Merge only this generated event's source-effect commands. The source
@@ -302,14 +342,14 @@ local function event_counts(bytes)
   bytes=put(bytes,12,le(count,4))
   return put(bytes,24,le((rows-1)/2,4))
 end
-local function merge_effects(target,fragment)
-  local digest=5381;for i=1,#fragment do digest=(digest*33+fragment:byte(i))%4294967296 end
-  local marker='CharMakerSourceEffects_'..string.format('%08x',digest)..string.char(0)
+local function merge_effects(target,fragment,marker)
+  marker=marker..string.char(0)
   if target:find(marker,1,true) then return event_counts(target) end
   local function parse(bytes,offset)
     local count,strings,length=u32(bytes,0),u32(bytes,4),u32(bytes,8)
     local cursor,groups,prefix,tail=16,{},'', ''
     for row=1,count do
+      if row%128==0 then step() end
       local begin=cursor;local hash,n=u32(bytes,cursor),bytes:byte(cursor+5)
       local types=cursor+5;local cells=math.floor((types+math.floor((n+3)/4)+3)/4)*4
       cursor=cells+n*4;assert(cursor<=strings,'source effects require 32-bit event rows')
@@ -332,8 +372,10 @@ local function merge_effects(target,fragment)
     return groups,prefix,tail,pool,bytes:sub(footer+1),count
   end
   local a,prefix,tail,pool,suffix,count=parse(target,0)
+  step()
   local b,fp,ft,other,_,extra=parse(fragment,#pool)
   assert(fp=='' and ft=='','fragment must contain only event commands')
+  step()
   for _,g in ipairs(b) do a[#a+1]=g end
   for i,g in ipairs(a) do g.order=i end
   table.sort(a,function(x,y)if x.frame~=y.frame then return x.frame<y.frame end;if x.stage~=y.stage then return x.stage<y.stage end;return x.order<y.order end)
@@ -346,18 +388,25 @@ end
 local function install()
   assert(VRFW.files and VRFW.files.serve and VRFW.files.redirect,'runtime file serving unavailable')
   local by={}
-  for _,r in ipairs(VRFW.table.rows('skill/skill')) do by[VRFW.ids.unsigned(r.skill_id)]=r end
+  for _,event in ipairs(events) do by[VRFW.ids.unsigned(VRFW.technique(event.skill))]=true end
+  for i,r in ipairs(VRFW.table.rows('skill/skill')) do
+    local id=VRFW.ids.unsigned(r.skill_id)
+    if by[id] then by[id]=r end
+    if i%128==0 then step() end
+  end
   local count,variants=0,0
   for _,event in ipairs(events) do
+    step()
     local id=VRFW.technique(event.skill)
     local row=by[VRFW.ids.unsigned(id)]
-    local name=row and row[event.field]
+    local name=row and row~=true and row[event.field]
     assert(type(name)=='string' and name:match('^ev%d+_%d+$'),'missing exported event: '..event.skill)
     if #event.spans>0 then
       local path='data/common/event_cfg/eff/'..name..'_eff.cfg.bin'
       local bytes=VRFW.files.game_read(path);assert(type(bytes)=='string','missing authored effect commands')
       local fixed=bytes
-      for _,fragment in ipairs(event.effects or {}) do fixed=merge_effects(fixed,unhex(fragment)) end
+      if event.effect then fixed=merge_effects(fixed,read_track(event.file,event.effect),event.marker) end
+      step()
       fixed=visible_actors(fixed,event.spans)
       -- The menu preview clones the canonical event resource before the
       -- engine's path redirects run. Publish the same repaired EFF there too;
@@ -373,12 +422,13 @@ local function install()
       end
     end
     for _,p in ipairs(event.packs) do
+      step()
       local file=name..'_'..p.actor..'_'..p.cut..'.g4pk'
       local path='data/common/event/'..name:match('^(ev%d+)_')..'/'..name..'/'..file
       local bytes,why=VRFW.files.game_read(path)
       -- A slot may omit an actor the source cut does not actually play.
       if type(bytes)=='string' then
-        local fixed=patch(bytes,p.banks)
+        local fixed=patch(bytes,p.banks,event.file)
         if fixed~=bytes then
           local private='data/common/event/cm_native_tracks/'..owner..'/'..file
           local ok,err=VRFW.files.serve(private,fixed);assert(ok,'serve: '..tostring(err))
@@ -402,6 +452,10 @@ local function install()
     end
   end
   info('installed native face/material/visibility and authored point/ball tracks in '..count..' private animation pack(s), '..variants..' authored variation alias(es)')
+end
+if sliced then
+  jobs.start('hissatsumaker_'..owner,install)
+  return
 end
 local ok,why=pcall(install)
 if not ok then warn('native animation tracks not installed: '..tostring(why)) end

@@ -2,9 +2,13 @@ using System;using System.Collections;using System.Collections.Generic;using Sys
 
 internal sealed class HissatsuAuthoredExport {
  readonly string root,ns;readonly StringBuilder cameras=new(),effects=new("type = \"VRFW.Effect\"\nschema = 1\n");
- readonly Dictionary<(string local,string cut),Dictionary<string,string>> actorBanks=new();
+ readonly Dictionary<(string local,string cut),Dictionary<string,Dictionary<string,byte[]>>> actorBanks=new();
  readonly Dictionary<string,int> effectActors=new(StringComparer.Ordinal);
- internal IEnumerable<KeyValuePair<string,string>> ActorBanks(string local,string cut)=>actorBanks.TryGetValue((local,cut),out var banks)?banks:Enumerable.Empty<KeyValuePair<string,string>>();
+ internal Dictionary<string,Dictionary<string,byte[]>> TakeActorBanks(string local,string cut){
+  var banks=actorBanks[(local,cut)];
+  actorBanks.Remove((local,cut));
+  return banks;
+ }
  internal HissatsuAuthoredExport(string root,string ns){this.root=root;this.ns=ns;}
  static string AssetName(string text){using var sha=System.Security.Cryptography.SHA256.Create();return "cm"+BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(text))).Replace("-","").Substring(0,24).ToLowerInvariant();}
  static string Q(string text)=>Newtonsoft.Json.JsonConvert.ToString(text);
@@ -18,7 +22,7 @@ internal sealed class HissatsuAuthoredExport {
   if(doc.lengthFrames>65535)throw new InvalidDataException("Authored clip exceeds the native 65535-frame limit.");
   if(doc.objects.Any(o=>o.kind==MotionObjectKind.Character&&(o.role==MotionCharacterRole.Opponent||o.role==MotionCharacterRole.OpponentKeeper)))throw new InvalidDataException("Authored opponent/keeper actor bindings are not supported by this export yet.");
   string key=G4Runtime.G4TextureParser.Crc32Utf8(ns).ToString("x8")+"_"+token+"_"+outputCut;string glb="assets/anims/"+key+".glb";string path=Path.Combine(root,glb);Directory.CreateDirectory(Path.GetDirectoryName(path));var glbBytes=HissatsuGlbBuffers.Compact(HissatsuMotionGlb.Encode(doc));File.WriteAllBytes(path,glbBytes);
-  actorBanks.Add((local,outputCut),HissatsuAuthoredActorBanks.Write(glbBytes,doc.lengthFrames,outputCut,root,key,doc));
+  actorBanks.Add((local,outputCut),HissatsuAuthoredActorBanks.Build(glbBytes,doc.lengthFrames,outputCut,doc));
   // Menu previews clone the framework-built event before runtime file serving.
   // Apply the same authored-character visibility policy at build time, so both
   // paths see the repair. Pose scale still controls authored hidden characters.

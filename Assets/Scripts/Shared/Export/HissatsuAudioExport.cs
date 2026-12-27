@@ -26,16 +26,6 @@ internal static class HissatsuAudioExport {
   if(remove.Length==0)return;
   filters.Add("["+Q(eventId)+"]={"+string.Join(",",remove.Select(c=>"["+Q(c)+"]=true"))+"}");
  }
- internal static void WriteVoiceFilters(string root,List<string> filters){
-  if(filters.Count==0)return;
-  var dir=Directory.CreateDirectory(Path.Combine(root,"scripts")).FullName;
-  File.WriteAllText(Path.Combine(dir,"hissatsumaker_voices.lua"),
-   "local events={"+string.Join(",\n",filters)+"}\n"+VoiceFilter,new UTF8Encoding(false));
-  var manifest=Path.Combine(dir,"scripts.toml");
-  if(!File.Exists(manifest))File.WriteAllText(manifest,"type = \"VRFW.Script\"\nschema = 1\n",new UTF8Encoding(false));
-  File.AppendAllText(manifest,
-   "\n[[script]]\nfile = \"hissatsumaker_voices.lua\"\nbudget = 500000\n",new UTF8Encoding(false));
- }
  internal const string VoiceFilter=@"
 local info,warn=VRFW.logger('hissatsumaker_voices')
 local function u32(b,p)
