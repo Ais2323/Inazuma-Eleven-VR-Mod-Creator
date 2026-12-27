@@ -12,6 +12,87 @@ using G4Composition;
 // Author the private event's entire SND list at framework build time. This is
 // deliberately not a runtime file redirect: menu clones must see the same list.
 internal static class HissatsuAudioExport {
+ // Unedited cuts retain the native timing, including split calls. No audio bake required.
+ internal static void RemapNativeVoices(StringBuilder output,string[] cues,string target){
+  if(cues.Length==0)return;
+  output.Append("voice_cues = { ").Append(string.Join(", ",cues.Select(cue=>
+   Q(cue)+" = "+Q(target+cue.Substring(EffectAudioCatalog.VoiceBase(cue).Length))))).Append(" }\n");
+ }
+
+ // VRFW appends 'voices' to the cloned SND list. Remove only inherited technique
+ // calls from private events. The requested calls already use PlaybackCue.
+ internal static void AddVoiceFilter(List<string> filters,string eventId,string[] cues,string target){
+  var remove=cues.Where(cue=>EffectAudioCatalog.VoiceBase(cue)!=target).ToArray();
+  if(remove.Length==0)return;
+  filters.Add("["+Q(eventId)+"]={"+string.Join(",",remove.Select(c=>"["+Q(c)+"]=true"))+"}");
+ }
+ internal static void WriteVoiceFilters(string root,List<string> filters){
+  if(filters.Count==0)return;
+  var dir=Directory.CreateDirectory(Path.Combine(root,"scripts")).FullName;
+  File.WriteAllText(Path.Combine(dir,"hissatsumaker_voices.lua"),
+   "local events={"+string.Join(",\n",filters)+"}\n"+VoiceFilter,new UTF8Encoding(false));
+  var manifest=Path.Combine(dir,"scripts.toml");
+  if(!File.Exists(manifest))File.WriteAllText(manifest,"type = \"VRFW.Script\"\nschema = 1\n",new UTF8Encoding(false));
+  File.AppendAllText(manifest,
+   "\n[[script]]\nfile = \"hissatsumaker_voices.lua\"\nbudget = 500000\n",new UTF8Encoding(false));
+ }
+ internal const string VoiceFilter=@"
+local info,warn=VRFW.logger('hissatsumaker_voices')
+local function u32(b,p)
+  local a,c,d,e=b:byte(p+1,p+4)
+  assert(e,'truncated sound file')
+  return a+256*c+65536*d+16777216*e
+end
+local function le(n)
+  return string.char(n%256,math.floor(n/256)%256,math.floor(n/65536)%256,math.floor(n/16777216)%256)
+end
+local function filter(b,drop)
+  local rows,pool=u32(b,0),u32(b,4)
+  assert(pool+u32(b,8)<=#b and u32(b,16)==0xee85f6ad and rows==1+2*u32(b,24),'unexpected SND header')
+  local pos,kept=28,{}
+  local function row(hash)
+    assert(pos+5<=pool and u32(b,pos)==hash,'unexpected SND row')
+    local n=b:byte(pos+5)
+    local cells=math.floor((pos+5+math.floor((n+3)/4)+3)/4)*4
+    pos=cells+n*4
+    assert(pos<=pool,'truncated SND row')
+    return cells,n
+  end
+  for i=1,(rows-1)/2 do
+    local first=pos
+    local h,n=row(0x724243f8)
+    assert(n>=2,'invalid command')
+    local code=u32(b,h+4)
+    local args,count=row(0x2f2a5b39)
+    local skip=false
+    if (code==0xba67e844 or code==0x3946657c) and count>=3 and u32(b,args+4)==4 then
+      local offset=u32(b,args+8)
+      if offset<u32(b,8) then
+        local at=pool+offset+1
+        local last=b:find(string.char(0),at,true)
+        if last then skip=drop[b:sub(at,last-1)] end
+      end
+    end
+    if not skip then kept[#kept+1]=b:sub(first+1,pos) end
+  end
+  if #kept*2+1==rows then return b end
+  assert(pool-pos<16,'unexpected SND layout')
+  local data=table.concat(kept)
+  local pad=string.rep(string.char(255),(-(28+#data))%16)
+  return le(1+#kept*2)..le(28+#data+#pad)..b:sub(9,24)..le(#kept)..data..pad..b:sub(pool+1)
+end
+local function install(name,drop)
+  local path='data/common/event_cfg/snd/'..name..'_snd.cfg.bin'
+  local original=assert(VRFW.files.game_read(path))
+  local fixed=filter(original,drop)
+  if fixed~=original then assert(VRFW.files.serve(path,fixed)) end
+  info('checked technique voices: '..name)
+end
+for name,drop in pairs(events) do
+  local ok,why=pcall(install,name,drop)
+  if not ok then warn(name..': '..tostring(why)) end
+end
+";
  // `sound` resolves a complete source event: it requires both EVT and SND.
  // Keep that source distinct from the finished clone, which replaces its lists.
  internal static string SourceEvent(string eventId){if(!System.Text.RegularExpressions.Regex.IsMatch(eventId??"",@"^ev\d+_\d+$"))throw new InvalidDataException("Invalid private audio event.");return eventId+"_9";}

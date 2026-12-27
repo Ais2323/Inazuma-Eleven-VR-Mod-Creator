@@ -1,3 +1,4 @@
+using G4Composition;
 using UnityEngine;
 using UnityEngine.UI;
 using SFB;
@@ -13,9 +14,16 @@ public class StartSceneUIController : BaseUIController
     public string endSceneName;
 
     public string path = "";
+    public bool fantasyMods;
 
     void Awake()
     {
+        if (fantasyMods) {
+            path = FantasyCharacterStats.Folder;
+            dirInputField.SetTextWithoutNotify(path);
+            dirInputField.onEndEdit.AddListener(SaveModsPath);
+            return;
+        }
         dirInputField.text = SettingManager.Settings["path"];
         path = dirInputField.text;
         if (LoadDumpBtn) LoadDumpBtn.interactable = !string.IsNullOrWhiteSpace(path);
@@ -26,9 +34,22 @@ public class StartSceneUIController : BaseUIController
         
     }
 
+    void SaveModsPath(string input)
+    {
+        string folder = input.Trim().Trim('"');
+        if (folder.Length > 0 && !FantasyCharacterStats.Exists(folder)) {
+            dirInputField.SetTextWithoutNotify(path = FantasyCharacterStats.Folder);
+            AppLog.Warning(LocalizationManager.GetText("InvalidFantasyMods", "SettingScene"));
+            return;
+        }
+        dirInputField.SetTextWithoutNotify(path = folder);
+        SettingManager.UpdateInfo(FantasyCharacterStats.PathKey, folder);
+        FantasyCharacterStats.Invalidate();
+    }
+
     public override void UpdateLocalization()
     {
-        DirPlaceholderText.text = LocalizationManager.GetText("dirPlaceholder");
+        DirPlaceholderText.text = LocalizationManager.GetText(fantasyMods ? "FantasyModsHint" : "dirPlaceholder");
         BrowseText.text = LocalizationManager.GetText("browse");
         if (LoadDump) LoadDump.text = LocalizationManager.GetText("loadDump");
     }
@@ -42,10 +63,11 @@ public class StartSceneUIController : BaseUIController
     public void OnClickBrowse()
     {
         // 異步或同步開啟
-        string[] paths = StandaloneFileBrowser.OpenFolderPanel(LocalizationManager.GetText("dirPlaceholder"), path, false);
+        string[] paths = StandaloneFileBrowser.OpenFolderPanel(LocalizationManager.GetText(fantasyMods ? "FantasyModsHint" : "dirPlaceholder"), path, false);
 
-        if (paths.Length > 0) 
-            dirInputField.text = paths[0];
+        if (paths == null || paths.Length == 0) return;
+        if (fantasyMods) SaveModsPath(paths[0]);
+        else dirInputField.text = paths[0];
     }
 
     public void OnClickLoadDump() => Loading.Perform(() => OnClickLoadDumpCore(), "LoadingDump");

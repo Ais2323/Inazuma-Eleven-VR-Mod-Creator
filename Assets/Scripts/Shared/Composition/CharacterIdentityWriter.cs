@@ -23,7 +23,7 @@ namespace G4Composition
             return table;
         }
         static void Set(CfgTable.Row row, int index, long value) => row.Values[index] = unchecked((long)(int)value);
-        internal bool Apply(CharacterIdentitySettings identity, string targetId, CfgTable.Row character, CfgTable.Row model)
+        internal bool Apply(CharacterIdentitySettings identity, string targetId, CfgTable.Row character, CfgTable.Row model, bool writeNativeStats = true)
         {
             if (identity == null) return false; // Older saves preserve the native identity.
             if (!string.Equals(identity.sourceId, targetId, StringComparison.OrdinalIgnoreCase))
@@ -54,7 +54,7 @@ namespace G4Composition
                 }
                 dirty.Add(path);
             }
-            ApplySkills(identity, targetId, character.UInt(0), catalog);
+            ApplySkills(identity, targetId, character.UInt(0), catalog, writeNativeStats);
             foreach (var locale in identity.locales ?? new List<CharacterLocalizedIdentity>())
             {
                 if (!CharacterIdentityCatalog.Locales.Contains(locale.locale)) throw new InvalidDataException("無效的名字語系。");
@@ -68,7 +68,7 @@ namespace G4Composition
             for (int i = 0; i < equipment.Length; i++) Set(model, 5 + i, equipment[i]);
             return true;
         }
-        void ApplySkills(CharacterIdentitySettings identity, string targetId, uint baseId, CharacterIdentityCatalog catalog)
+        void ApplySkills(CharacterIdentitySettings identity, string targetId, uint baseId, CharacterIdentityCatalog catalog, bool writeNativeStats)
         {
             if (identity.techniques == null) return;
             string path = CharacterIdentityCatalog.Find(Path.Combine(DumpDataManager.CommonPath, "gamedata", "character"), "chara_param_");
@@ -79,6 +79,18 @@ namespace G4Composition
                     throw new InvalidDataException(targetId + ": invalid technique slots.");
                 var row = table.Rows.SingleOrDefault(r => r.Name == "CHARA_PARAM_INFO" && r.UInt(0) == variant.parameterId && r.UInt(1) == baseId)
                     ?? throw new InvalidDataException(targetId + ": technique variant belongs to another character.");
+                // A card has just one signed modifier per stat, shared by both positions.
+                // Keep the template modifier in the baseline and never touch column 36 (a flag).
+                if (writeNativeStats && (variant.statMask & 127) != 0) {
+                    var defaults = catalog.StatDefaults(row, (int)row.Int(3), false);
+                    for (int i = 0; i < 7; i++) {
+                        if (!variant.HasStat(i)) continue;
+                        int modifier = checked((int)(row.Int(29 + i) + variant.statValues[i] - defaults[i]));
+                        if (modifier == row.Int(29 + i)) continue;
+                        Set(row, 29 + i, modifier);
+                        dirty.Add(path);
+                    }
+                }
                 // Native CHARA_PARAM_INFO[5] controls the common soul-drop build tendency.
                 if (variant.hasBuildType && variant.buildType != variant.originalBuildType) {
                     if (variant.buildType < 0 || variant.buildType > 6)

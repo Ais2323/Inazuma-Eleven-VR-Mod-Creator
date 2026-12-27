@@ -68,11 +68,154 @@ public partial class CharacterInfoController
             if (buildTypeButtons.Count != 6) throw new InvalidOperationException("Build type requires six authored icon buttons.");
         }
         else AppLog.Error("Build type buttons are not bound in CharacterInfoController.");
+        BindStats();
         skillsBound = true;
         if (dumpReady) try { identityCatalog = CharacterIdentityCatalog.Get(); SetSkillChoices(); }
             catch (Exception e) { AppLog.Warning("Skills: " + e.Message); }
         RefreshSkills();
     }
+    readonly InputField[,] statInputs = new InputField[2, 8];
+    readonly InputField[] fantasyInputs = new InputField[8];
+    Transform fantasyHeader, staminaRow;
+    int[] fantasyDefaults;
+    bool showFantasy;
+    Button resetStats;
+
+    void OnEnable()
+    {
+        if (skillsBound && manager != null && manager.nowCharacterData != null) RefreshStats(SelectedTechnique);
+    }
+
+    static void StatColumn(Transform field, float left, float right)
+    {
+        var rect = (RectTransform)field;
+        rect.anchorMin = new Vector2(left, 0);
+        rect.anchorMax = new Vector2(right, 1);
+    }
+
+    void LayoutStats(bool visible)
+    {
+        showFantasy = visible;
+        fantasyHeader.gameObject.SetActive(visible);
+        staminaRow.gameObject.SetActive(visible);
+        float first = visible ? 0.34f : 0.44f;
+        float second = visible ? 0.55f : 0.72f;
+        float end = visible ? 0.76f : 1f;
+        var header = fantasyHeader.parent;
+        StatColumn(header.Find("StatusMainHeader"), first, second);
+        StatColumn(header.Find("StatusSubHeader"), second, end);
+        for (int i = 0; i < 7; i++) {
+            var row = statInputs[0, i].transform.parent;
+            StatColumn(row.GetChild(0), 0, first);
+            StatColumn(statInputs[0, i].transform, first, second);
+            StatColumn(statInputs[1, i].transform, second, end);
+            fantasyInputs[i].gameObject.SetActive(visible);
+        }
+        StatColumn(staminaRow.GetChild(0), 0, end);
+        StatColumn(fantasyInputs[7].transform, end, 1);
+    }
+    int[] mainDefaults, subDefaults;
+    CharacterTechniqueSettings displayedStats;
+
+    void BindStats()
+    {
+        var group = skillsParent.Find("Status");
+        if (group == null) return;
+        var header = skillsParent.Find("StatusHeader");
+        fantasyHeader = Instantiate(header.Find("StatusSubHeader"), header, false);
+        fantasyHeader.name = "FantasyHeader";
+        LocalizationObject.BindText(fantasyHeader.GetComponent<Text>(), "StatusFantasy", "CharacterMaker");
+        StatColumn(fantasyHeader, 0.76f, 1);
+        staminaRow = group.Find("stamina");
+        resetStats = skillsParent.Find("ResetStats").GetComponent<Button>();
+        resetStats.onClick.AddListener(() => {
+            if (SelectedTechnique == null) return;
+            SelectedTechnique.SeparateStats();
+            if (showFantasy) {
+                SelectedTechnique.fantasyStatMask = 0;
+                SelectedTechnique.fantasyStatValues = new int[8];
+                SelectedTechnique.fantasyStatBaseline = null;
+            }
+            SelectedTechnique.statMask = 0;
+            SelectedTechnique.statValues = new int[8];
+            RefreshStats(SelectedTechnique);
+        });
+        for (int i = 0; i < 8; i++) {
+            var row = group.Find(CharacterIdentityCatalog.StatNames[i]);
+            int index = i;
+            var primary = row.Find("Main").GetComponent<InputField>();
+            var fantasy = fantasyInputs[i] = i == 7 ? primary : Instantiate(primary, row, false);
+            if (i != 7) fantasy.name = "Fantasy";
+            StatColumn(fantasy.transform, 0.76f, 1);
+            fantasy.onEndEdit.AddListener(text => {
+                var card = SelectedTechnique;
+                if (!showFantasy || card == null || !ReferenceEquals(card, displayedStats)) return;
+                if (string.IsNullOrWhiteSpace(text)) card.SetFantasyStat(index, null, fantasyDefaults);
+                else if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value))
+                    card.SetFantasyStat(index, value, fantasyDefaults);
+                RefreshStats(card);
+            });
+            if (i == 7) continue;
+            for (int side = 0; side < 2; side++) {
+                bool sub = side == 1;
+                var field = row.Find(sub ? "Sub" : "Main").GetComponent<InputField>();
+                statInputs[side, i] = field;
+                field.onEndEdit.AddListener(text => {
+                    var card = SelectedTechnique;
+                    if (card == null || !ReferenceEquals(card, displayedStats)) return;
+                    if (string.IsNullOrWhiteSpace(text))
+                        card.SetStat(index, mainDefaults[index], mainDefaults[index]);
+                    else if (int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int value)) {
+                        int delta = value - (sub ? subDefaults : mainDefaults)[index];
+                        int main = mainDefaults[index] + delta;
+                        if (main >= 0 && subDefaults[index] + delta >= 0)
+                            card.SetStat(index, main, mainDefaults[index]);
+                    }
+                    RefreshStats(card);
+                });
+            }
+        }
+    }
+
+    void RefreshStats(CharacterTechniqueSettings card)
+    {
+        if (resetStats == null) return;
+        string folder = FantasyCharacterStats.Folder;
+        bool visible = FantasyCharacterStats.Exists(folder);
+        if (showFantasy != visible || staminaRow.gameObject.activeSelf != visible) LayoutStats(visible);
+        displayedStats = card;
+        bool valid = card != null && identityCatalog != null;
+        if (valid) {
+            bool isNew = string.IsNullOrWhiteSpace(nowCharacterData.id);
+            mainDefaults = identityCatalog.StatDefaults(card.parameterId, Identity, isNew, false);
+            subDefaults = identityCatalog.StatDefaults(card.parameterId, Identity, isNew, true);
+        }
+        fantasyDefaults = valid && visible
+            ? FantasyCharacterStats.Lookup(folder, Identity.sourceId, card.rarity) ?? (card.fantasyStatBaseline?.Length == 8 ? card.fantasyStatBaseline : null)
+            : null;
+        resetStats.interactable = valid && ((card.statMask & 127) != 0 || (visible && card.FantasyMask != 0));
+        for (int i = 0; i < 8; i++) {
+            if (visible) {
+                var fantasy = fantasyInputs[i];
+                fantasy.interactable = valid;
+                bool edited = valid && (card.FantasyMask & (1 << i)) != 0;
+                int? value = edited ? card.FantasyValues[i] : fantasyDefaults?[i];
+                fantasy.SetTextWithoutNotify(value?.ToString(CultureInfo.InvariantCulture) ?? "");
+                fantasy.textComponent.color = edited ? new Color(0.02f, 0.38f, 0.72f) : Color.black;
+            }
+            if (i == 7) continue;
+            for (int side = 0; side < 2; side++) {
+                var field = statInputs[side, i];
+                field.interactable = valid;
+                if (!valid) { field.SetTextWithoutNotify(""); continue; }
+                int value = card.Stat(i, mainDefaults[i]);
+                if (side == 1) value += subDefaults[i] - mainDefaults[i];
+                field.SetTextWithoutNotify(value.ToString(CultureInfo.InvariantCulture));
+                field.textComponent.color = card.HasStat(i) ? new Color(0.02f, 0.38f, 0.72f) : Color.black;
+            }
+        }
+    }
+
     void SetSkillChoices()
     {
         string locale = AppLocale();
@@ -105,6 +248,7 @@ public partial class CharacterInfoController
             }
         }
         var selected = SelectedTechnique;
+        RefreshStats(selected);
         SetSelectedButton(buildTypeButtons, selected?.hasBuildType == true ? selected.buildType : -1);
         if (selected == null || !selected.hasBuildType)
             foreach (var button in buildTypeButtons) button.interactable = false;

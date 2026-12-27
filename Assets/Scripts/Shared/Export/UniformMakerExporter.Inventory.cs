@@ -8,7 +8,7 @@ using G4Runtime;
 
 public static partial class UniformMakerExporter
 {
-    internal static void WriteFantasyShop(IEnumerable<UniformMakerDocument> documents, string data, string modRoot, string modName)
+    internal static void WriteFantasyShop(IEnumerable<UniformMakerDocument> documents, string data, string modRoot, string modName, string series = null)
     {
         var uniforms = documents.ToArray();
         if (uniforms.Length == 0) return;
@@ -18,6 +18,7 @@ public static partial class UniformMakerExporter
         string exportedPath = Path.Combine(data, "common", "gamedata", "item", Path.GetFileName(nativePath));
         var items = CfgTable.Read(File.ReadAllBytes(File.Exists(exportedPath) ? exportedPath : nativePath), nativePath);
         var fashion = items.Rows.Where(row => row.Name == "ITEM_FASHION_INFO").ToArray();
+        var kitIds = new HashSet<uint>();
         var entries = new StringBuilder("type = \"VRFW.Shop\"\nschema = 2\n\n[[edit]]\ntarget = \"VictoryRoadDeluxe.Shop.General_Store\"\nif_mod = \"VictoryRoadDeluxe\"\n");
         foreach (var uniform in uniforms) {
             CfgTable.Row item;
@@ -28,11 +29,19 @@ public static partial class UniformMakerExporter
             else item = fashion.FirstOrDefault(row => row.UInt(18) == uniform.targetUniformId);
             if (item == null) throw new InvalidDataException("Missing exported uniform item for Fantasy shop.");
 
+            kitIds.Add(item.UInt(0));
             // Fantasy's curated store does not inherit the retail BB list.
             // Its standard third-party kits cost 21 passion tokens (IECross).
             entries.Append("\n[[edit.sell]]\nitems = [").Append(FantasyScalar(FantasyId(item.UInt(0)))).Append("]\n")
                 .Append("price = { \"VR.Currency.Passion_Points\" = ").Append(uniform.freeInShop ? 0 : 21).Append(" }\nstock = 1\n");
             if (uniform.freeInShop) entries.Append("unlock = []\n");
+        }
+        if (series != null) {
+            string tabs = Path.Combine(modRoot, "content", "Series");
+            Directory.CreateDirectory(tabs);
+            string tab = "type = \"VRFW.Menu.KitTabItems\"\nschema = 1\n\n[[add]]\nid = " + Newtonsoft.Json.JsonConvert.ToString(CharacterFantasyExporter.SeriesKey(series)) +
+                "\nitems = [" + string.Join(", ", kitIds.OrderBy(id => id)) + "]\n";
+            File.WriteAllText(Path.Combine(tabs, "kit_items.toml"), tab, new UTF8Encoding(false));
         }
         string directory = Path.Combine(modRoot, "content", "shops");
         Directory.CreateDirectory(directory);

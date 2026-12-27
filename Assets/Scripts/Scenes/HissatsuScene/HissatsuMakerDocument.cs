@@ -9,14 +9,13 @@ using UnityEngine;
 public sealed class HissatsuMakerDocument
 {
     public int version=3;
+    // Independent of the container version. Older v3 files also lack this field.
+    public int audioRevision;
     public uint sourceSkillId;
     public string sourceResource;
     public bool isNew,alternateAnimation;
     public bool sellInShop,freeInShop;
     public int shopPrice=1;
-    // Optional stable manual inventory number for a framework collision override.
-    // Zero assigns once from the mod/skill key and persists it in the export registry.
-    public int manualCatalogNumber;
     public string newKey,voiceSource;
     public bool hasGameplaySettings;
     public HissatsuGameplaySettings gameplay=new();
@@ -27,7 +26,6 @@ public sealed class HissatsuMakerDocument
         if((version!=1&&version!=2&&version!=3)||sourceSkillId==0||string.IsNullOrEmpty(sourceResource)||info==null||sequences==null)
             throw new InvalidDataException("Invalid HissatsuMaker document.");
         if(shopPrice<1)throw new InvalidDataException("Shop price must be at least 1; use the free option for a zero price.");
-        if(manualCatalogNumber<0||manualCatalogNumber>65535)throw new InvalidDataException("Invalid manual catalog number.");
         if(hasGameplaySettings){if(gameplay==null)throw new InvalidDataException("Missing technique settings.");gameplay.Validate();}
         if(isNew&&string.IsNullOrWhiteSpace(newKey))throw new InvalidDataException("Missing new skill key.");
         if(info.Any(i=>i==null||string.IsNullOrEmpty(i.locale))||info.Select(i=>i.locale).Distinct().Count()!=info.Count)
@@ -40,9 +38,37 @@ public sealed class HissatsuMakerDocument
     internal static HissatsuMakerDocument Read(string path)
     {
         var doc=ImportedImageLibrary.Deserialize<HissatsuMakerDocument>(File.ReadAllText(path));
-        if(doc==null)throw new InvalidDataException("Empty HissatsuMaker document.");doc.Validate();doc.Upgrade();return doc;
+        if(doc==null)throw new InvalidDataException("Empty HissatsuMaker document.");
+        doc.Validate();
+        doc.UpgradeLegacyAudio();
+        doc.Upgrade();
+        return doc;
     }
-    internal void Upgrade(){version=3;foreach(var sequence in sequences)foreach(var clip in sequence.clips)if(string.IsNullOrEmpty(clip.instanceId))clip.instanceId=Guid.NewGuid().ToString("N");}
+    internal void UpgradeLegacyAudio()
+    {
+        if(audioRevision!=0||!isNew||!string.IsNullOrWhiteSpace(voiceSource))return;
+        foreach(var sequence in sequences)
+        {
+            // Legacy mixed playlists borrowed an animation without saving an audio
+            // track. Do not import the donor's player grunts over authored calls.
+            if(!sequence.clips.Any(c=>{
+                var m=c.hasEffects?c.effects.motion:c.IsAuthored?c.authoredMotion:null;
+                return m?.audioInitialized==true&&m.audioEdited&&m.audio.Any(a=>
+                    a!=null&&a.enabled&&a.shout&&!a.characterShout&&!EffectAudioCatalog.IsCharacterVoice(a.cue)
+                    &&a.events.keys.Any(k=>k.frame>=0&&k.frame<m.lengthFrames));
+            }))continue;
+            foreach(var clip in sequence.clips)
+            {
+                if(!clip.IsAuthored||clip.hasEffects)continue;
+                var motion=clip.authoredMotion;
+                if(motion.audioInitialized||motion.audioEdited||motion.audio?.Count>0||
+                   string.IsNullOrEmpty(motion.sourceEvent)||string.IsNullOrEmpty(motion.sourceResource)||
+                   string.Equals(motion.sourceResource,sourceResource,StringComparison.OrdinalIgnoreCase))continue;
+                motion.skipLegacyDonorGrunts=true;
+            }
+        }
+    }
+    internal void Upgrade(){version=3;if(audioRevision==0)audioRevision=1;foreach(var sequence in sequences)foreach(var clip in sequence.clips)if(string.IsNullOrEmpty(clip.instanceId))clip.instanceId=Guid.NewGuid().ToString("N");}
     internal void Write(string path){Validate();Upgrade();File.WriteAllText(path,ImportedImageLibrary.Serialize(this),new UTF8Encoding(false));}
 }
 [Serializable]

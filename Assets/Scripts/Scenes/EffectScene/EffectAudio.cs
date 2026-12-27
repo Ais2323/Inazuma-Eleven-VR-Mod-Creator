@@ -72,6 +72,7 @@ internal static class EffectAudioCatalog {
   foreach(var sound in Read(doc.sourceEvent)){
    int at=sound.frame-doc.sourceStart;if(at>=doc.lengthFrames||sound.kind==4&&at<0)continue;
    bool technique=sound.kind==4&&!IsCharacterVoice(sound.cue);
+   if(doc.skipLegacyDonorGrunts&&sound.kind==4&&!technique)continue;
    Add(doc,new EffectAudioLayer{shout=sound.kind==4,characterShout=sound.kind==4&&IsCharacterVoice(sound.cue),cue=technique?VoiceBase(sound.cue):sound.cue,techniquePart=technique?VoicePart(sound.cue):0,nativeSeat=sound.seat,trimStart=Math.Max(0,-at)/60f,trimEnd=sound.kind==0?Math.Max(0,doc.sourceEnd-sound.frame)/60f:0},Math.Max(0,at),sound.cue);
   }
   MergeNativeShouts(doc);
@@ -116,6 +117,7 @@ internal static class EffectAudioCatalog {
  internal static MotionMakerDocument NativeTrack(MotionMakerDocument motion,int count,string ev,int start,int end,string resource){
   var doc=PreviewCast(count);
   if(motion!=null){
+   doc.skipLegacyDonorGrunts=motion.skipLegacyDonorGrunts;
    doc.objects=MotionCast.Characters(motion).ToList();
    if(!string.IsNullOrEmpty(motion.sourceEvent)){
     ev=motion.sourceEvent;start=motion.sourceStart;end=motion.sourceEnd;resource=motion.sourceResource;

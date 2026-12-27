@@ -25,7 +25,7 @@ public static class CharacterMakerExportBatch
     }
 
     public static string[] Export(IEnumerable<CharacterMakerDocument> source, string destination, string modNamespace = null, bool writeRegistry = true,
-        IEnumerable<HissatsuMakerDocument> techniques = null, string techniqueNamespace = null)
+        IEnumerable<HissatsuMakerDocument> techniques = null, string techniqueNamespace = null, string customSeries = null)
     {
         if (!DumpDataManager.ValidateSavedPath()) throw new InvalidDataException(DumpDataManager.LastError);
         // Direct character-only exports must not silently use a custom skill's template.
@@ -36,6 +36,15 @@ public static class CharacterMakerExportBatch
         var targets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var newKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var doc in docs) {
+            if (doc.identity?.useModSeries == true && (writeRegistry || string.IsNullOrEmpty(customSeries)))
+                throw new InvalidDataException(LocalizationManager.GetText(writeRegistry ? "ModSeriesViola" : "ModSeriesMissing", "CharacterMaker"));
+            foreach (var v in doc.identity?.techniques ?? new List<CharacterTechniqueSettings>()) {
+                int mask = writeRegistry ? v.statMask : v.FantasyMask;
+                int[] values = writeRegistry ? v.statValues : v.FantasyValues;
+                if (mask != 0 && ((mask & ~255) != 0 || values?.Length != 8 ||
+                    Enumerable.Range(0, 8).Any(k => (mask & (1 << k)) != 0 && values[k] < 0)))
+                    throw new InvalidDataException("Invalid character stats: " + v.parameterId.ToString("X8"));
+            }
             if (doc.IsNew) {
                 ValidateNew(doc);
                 if (!newKeys.Add(doc.newCharacterKey)) throw new InvalidDataException("同一批資料包含重複的新角色存檔：" + doc.newCharacterKey);
@@ -115,7 +124,7 @@ public static class CharacterMakerExportBatch
         string stage = Path.Combine(Path.GetDirectoryName(destination), ".cms-" + Guid.NewGuid().ToString("N").Substring(0, 12));
         try {
             Directory.CreateDirectory(stage);
-            CharacterMakerBatchExporter.WriteMergedCharacterSettings(settings, stage, catalog);
+            CharacterMakerBatchExporter.WriteMergedCharacterSettings(settings, stage, catalog, writeNativeStats: writeRegistry);
             bool customVoice = CharacterVoiceExporter.Write(settings, catalog, stage, destination, modNamespace, framework: !writeRegistry);
             CharacterSkillTransformationExporter.Write(docs, settings, catalog, stage, destination, modNamespace);
             foreach (var built in geometry) CharacterMakerBatchExporter.Write(built, stage);

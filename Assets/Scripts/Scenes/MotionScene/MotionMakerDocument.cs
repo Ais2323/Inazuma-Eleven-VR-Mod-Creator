@@ -38,6 +38,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper }
  public List<MotionObject> objects=new();
  public bool effectWorkspace;public List<EffectLayer> effects=new();
  public bool audioInitialized,audioEdited;public List<EffectAudioLayer> audio=new();
+ public bool skipLegacyDonorGrunts;
  public string audioTechnique;
  public List<MotionTimeEdit> timeEdits=new();
  internal float SourceFrame(float frame)=>sourceStart+Mathf.Clamp(MotionTimeEdit.OriginalFrame(timeEdits,frame),0,Mathf.Max(0,sourceEnd-sourceStart-1));

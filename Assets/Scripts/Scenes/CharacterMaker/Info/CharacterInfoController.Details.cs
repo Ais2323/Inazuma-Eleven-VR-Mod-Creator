@@ -126,7 +126,10 @@ public partial class CharacterInfoController
                 nowCharacterData.chestSize = Identity.gender == 1 ? -1 : Math.Max(0, nowCharacterData.chestSize);
                 SynchronizeBodyGender();
                 break;
-            case "OriginGame": Identity.sourceSeries = identityCatalog.Series[index]; break;
+            case "OriginGame":
+                Identity.useModSeries = index == identityCatalog.Series.Length;
+                if (!Identity.useModSeries) Identity.sourceSeries = identityCatalog.Series[index];
+                break;
             case "AcademicYear": Identity.academicYear = identityCatalog.AcademicYears[index]; break;
             case "Affinity": Identity.affinity = index; break;
             case "Position": Identity.position = index + 1; break;
@@ -153,7 +156,7 @@ public partial class CharacterInfoController
                 switch (pair.Key)
                 {
                     case "Gender": selected = Array.IndexOf(GenderValues, Identity.gender); break;
-                    case "OriginGame": selected = Array.IndexOf(identityCatalog.Series, Identity.sourceSeries); break;
+                    case "OriginGame": selected = Identity.useModSeries ? identityCatalog.Series.Length : Array.IndexOf(identityCatalog.Series, Identity.sourceSeries); break;
                     case "AcademicYear": selected = Array.IndexOf(identityCatalog.AcademicYears, Identity.academicYear); break;
                     case "Affinity": selected = Identity.affinity; break;
                     case "Position": selected = Identity.position - 1; break;

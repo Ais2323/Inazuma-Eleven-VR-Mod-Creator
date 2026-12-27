@@ -80,6 +80,50 @@ namespace G4Composition
             cached.Insert(0, new SkillOption { Id = 0, Label = LocalizationManager.GetText("SkillNone") });
             skillOptions.Add(locale, cached); return cached;
         }
+        internal static readonly string[] StatNames = { "kick", "control", "technique", "pressure", "physical", "agility", "intelligence", "stamina" };
+        readonly Dictionary<(bool sub, int position, int pattern, int rank), int[]> growth99 = new();
+        Dictionary<uint, CfgTable.Row> statCards;
+
+        void EnsureGrowth()
+        {
+            if (statCards != null) return;
+            statCards = parameters.Rows.Where(r => r.Name == "CHARA_PARAM_INFO").ToDictionary(r => r.UInt(0));
+            try {
+                var table = Rdb(Find(directory, "growth_table_config_"));
+                string[] fields = { "Kc_99", "Cr_99", "Tc_99", "Pr_99", "Ps_99", "Ag_99", "It_99" };
+                foreach (bool sub in new[] { false, true }) {
+                    var list = table.GetList(sub ? "m_growthTableSubList" : "m_growthTableMainList");
+                    for (int i = 0; i < list.Count; i++) {
+                        int row = list.Row(i);
+                        var key = (sub, table.Byte(row + list.Field(sub ? "subPosition" : "mainPosition")),
+                            table.Byte(row + list.Field("growthPattern")), table.Byte(row + list.Field("charaRank")));
+                        growth99[key] = fields.Select(f => table.Int(row + list.Field(f))).ToArray();
+                    }
+                }
+            } catch (Exception e) when (e is IOException || e is InvalidDataException || e is ArgumentException) {
+                AppLog.Warning("Character Lv.99 growth unavailable: " + e.Message);
+            }
+        }
+
+        internal int[] StatDefaults(uint parameterId, CharacterIdentitySettings identity, bool isNew, bool sub)
+        {
+            EnsureGrowth();
+            var card = statCards[parameterId];
+            int position = sub ? identity.subPosition : identity.position;
+            if (!isNew && position == (sub ? identity.originalSubPosition : identity.originalPosition))
+                position = (int)card.Int(sub ? 4 : 3);
+            return StatDefaults(card, position, sub);
+        }
+
+        internal int[] StatDefaults(CfgTable.Row card, int position, bool sub)
+        {
+            EnsureGrowth();
+            var result = Enumerable.Repeat(200, 8).ToArray();
+            if (growth99.TryGetValue((sub, position, (int)card.Int(7), (int)card.Int(9)), out var values))
+                for (int i = 0; i < 7; i++) result[i] = checked(values[i] + (int)card.Int(29 + i));
+            return result;
+        }
+
         internal List<CharacterTechniqueSettings> LoadTechniques(string id)
         {
             var character = bases.Rows.Single(r => r.Name == "CHARA_BASE_INFO" && r.Text(1) == id);

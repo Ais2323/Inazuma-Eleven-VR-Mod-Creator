@@ -66,7 +66,7 @@ internal static class HissatsuFantasyExporter
     internal static void Export(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace)
     { Drain(ExportSteps(documents,root,modNamespace)); }
     internal static void Drain(IEnumerator task){try{while(task.MoveNext())if(task.Current is IEnumerator child)Drain(child);}finally{(task as IDisposable)?.Dispose();}}
-    internal static IEnumerator ExportSteps(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace)
+    internal static IEnumerator ExportSteps(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace,string series = null)
     {
         var docs=documents?.ToArray()??Array.Empty<HissatsuMakerDocument>();if(docs.Length==0)yield break;
         int completed=0,total=Math.Max(1,docs.Sum(d=>d.sequences.Sum(s=>s.clips.Count)));
@@ -80,14 +80,15 @@ internal static class HissatsuFantasyExporter
         var sounds=new StringBuilder("type = \"VRFW.Sound\"\nschema = 2\n");
         bool hasSounds=false;
         var audioScripts=new StringBuilder();
+        var voiceFilters=new List<string>();
         var soundCues=new Dictionary<string,string>(StringComparer.Ordinal);
         var manualPins=new StringBuilder("type = \"VRFW.Framework.NumberPins\"\nschema = 1\nspace = \"item_catalog\"\n\n[numbers]\n");
-        var pinRequests=new Dictionary<string,int>(StringComparer.Ordinal);
+        var pinRequests=new Dictionary<string,string>(StringComparer.Ordinal);
         foreach(var doc in docs){
             doc.Validate();if(!doc.isNew)continue;
             string pinKey=FantasyManualCatalogNumbers.Key(modNamespace,"skill_"+Token("new:"+doc.newKey));
             if(pinRequests.ContainsKey(pinKey))throw new InvalidDataException("Duplicate new skill save: "+doc.newKey);
-            pinRequests.Add(pinKey,doc.manualCatalogNumber);
+            pinRequests.Add(pinKey,FantasyManualCatalogNumbers.Seed(modNamespace,doc));
         }
         var manualNumbers=FantasyManualCatalogNumbers.Allocate(pinRequests,root);
         var nativeTracks=new HissatsuNativeTracks();
@@ -144,6 +145,10 @@ internal static class HissatsuFantasyExporter
                 var skeleton=sequence.clips.Select(c=>HissatsuEvent.Read(c.EventFor(native))).Append(HissatsuEvent.Read(native))
                     .OrderByDescending(ParticipantCount).First();
                 int seats=Math.Max(ParticipantCount(skeleton),sequence.clips.Where(c=>c.IsAuthored||c.hasEffects).Select(c=>(c.hasEffects?c.effects.motion:c.authoredMotion).objects.Count(o=>o.kind==MotionObjectKind.Character)).DefaultIfEmpty(1).Max());
+                var inherited=sequence.clips.Select(c=>c.EventFor(native)).Append(skeleton.Name)
+                    .Distinct().SelectMany(EffectAudioCatalog.Read)
+                    .Where(s=>s.kind==4&&!EffectAudioCatalog.IsCharacterVoice(s.cue))
+                    .Select(s=>s.cue).Distinct().OrderBy(c=>c,StringComparer.Ordinal).ToArray();
                 bool editSound=HissatsuAudioExport.Edited(sequence)||!string.IsNullOrWhiteSpace(doc.voiceSource);
                 bool hasAuthored=editSound||sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local+":"+sceneRevision).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
                 animations.Append("\n[[event]]\nname = ").Append(Q(local)).Append("\nfrom = ").Append(Q(skeleton.Name)).Append('\n');
@@ -152,11 +157,14 @@ internal static class HissatsuFantasyExporter
                 if(authoredId!=null)animations.Append("id = ").Append(Q(authoredId)).Append('\n');
                 users=Math.Max(users,seats);
                 animations.Append("seats = ").Append(seats).Append('\n');
+                if(doc.isNew&&!editSound)
+                    HissatsuAudioExport.RemapNativeVoices(animations,inherited,PlaybackCue(doc));
                 var assigned=sequence.clips.Select(c=>c.assignedModel).Append(source.AssignedModel).Where(s=>!string.IsNullOrEmpty(s)).Distinct().OrderBy(s=>s,StringComparer.Ordinal).ToArray();
                 if(assigned.Length>0)animations.Append("assigned = [").Append(string.Join(", ",assigned.Select(Q))).Append("]\n");
                 var baseCue=editSound?null:SoundCue(skeleton.Name)??sequence.clips.Select(c=>SoundCue(c.EventFor(native))).FirstOrDefault(c=>c!=null);
                 if(editSound){
                     if(authoredId==null)throw new InvalidDataException("Edited audio requires a private animation event.");
+                    HissatsuAudioExport.AddVoiceFilter(voiceFilters,authoredId,inherited,PlaybackCue(doc));
                     animations.Append("sound = ").Append(Q(HissatsuAudioExport.SourceEvent(authoredId))).Append('\n');
                     yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,PlaybackCue(doc),animations,doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:seats);hasSounds=true;
                 }else if(baseCue!=null){
@@ -212,7 +220,8 @@ internal static class HissatsuFantasyExporter
             if(!string.IsNullOrEmpty(source.AlternateEvent))yield return Event(source.AlternateEvent,"alternate",value=>alternate=value);
             techniques.Append(doc.isNew?"\n[[technique]]\nname = "+Q(key)+"\nbase = "+Q(source.Resource)+"\nmanual = true\n":"\n[[edit]]\ntarget = "+Q(source.Resource)+"\n");
             // Keep the persistent technique name: changing it would orphan owned manuals.
-            if(doc.isNew)techniques.Append("series = \"mod\"\n");
+            if(series != null)techniques.Append("series = ").Append(Q(series)).Append("\n");
+            else if(doc.isNew)techniques.Append("series = \"mod\"\n");
             if(doc.sellInShop&&doc.freeInShop)techniques.Append("shop_unlock = []\n");
             techniques.Append("users = ").Append(doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:users).Append('\n');
             techniques.Append("event = ").Append(Q(normal)).Append('\n');
@@ -267,6 +276,7 @@ internal static class HissatsuFantasyExporter
         if(hasShop)Write(root,"content/shops/hissatsumaker.toml",shop.ToString());
         if(manualNumbers.Count>0)Write(root,"Framework/NumberPins/hissatsumaker_manuals.toml",manualPins.ToString());
         nativeTracks.Write(root,modNamespace);
+        HissatsuAudioExport.WriteVoiceFilters(root,voiceFilters);
         HissatsuShopUnlocks.Write(root,freeTechniques);
     }
     static void Write(string root,string relative,string text){string path=Path.Combine(root,relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,text.Replace("\r\n","\n").Replace("\r","\n"),new UTF8Encoding(false));}

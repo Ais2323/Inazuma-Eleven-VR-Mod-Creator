@@ -45,7 +45,15 @@ public sealed partial class MotionSceneController
             if(row.Label==null)continue;var item=doc.objects.FirstOrDefault(o=>o.id==row.Id);if(item==null)continue;
             int state=BoneKeyState(item,row.Bone);bool selected=item.id==objectId&&row.Bone==bone;
             row.Label.color=selected?new Color(.55f,.4f,0):state==2?new Color(.65f,.12f,.65f):state==1?new Color(.65f,.3f,0):Color.black;
-            row.Label.text=(state>0?"● ":"")+row.Caption;
+            string caption=row.Caption;
+            if(item.kind==MotionObjectKind.Audio){
+                var call=doc.audio.FirstOrDefault(a=>a.id==item.id&&a.shout&&!a.characterShout);
+                if(call!=null){
+                    var frames=call.events.keys.Where(k=>k.frame<doc.lengthFrames).Select(k=>k.frame);
+                    caption=LocalizationManager.GetText("AudioShout","EffectScene")+" ["+string.Join(", ",frames)+"]";
+                }
+            }
+            row.Label.text=(state>0?"● ":"")+caption;
         }
         SyncKeySelection();if(copyKeyButton!=null)copyKeyButton.interactable=(CurrentKey!=null||selectedKeys.Count>0)&&!dragEditing;
         if(pasteKeyButton!=null)pasteKeyButton.interactable=CanPasteKey&&!dragEditing;

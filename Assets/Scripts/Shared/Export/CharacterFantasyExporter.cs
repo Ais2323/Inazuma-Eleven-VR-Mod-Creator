@@ -31,7 +31,37 @@ internal static class CharacterFantasyExporter
         .Where(i => !skip.Contains(i) && (original == null || i >= original.Values.Length || !Equals(row.Values[i], original.Values[i])))
         .Select(i => "col_" + i + " = " + Value(row.Values[i]))) + " }";
 
-    internal static void WriteResources(CharacterMakerDocument[] documents, string[] resolvedIds, string data, string root)
+    static string StatFields(bool isNew, string templateId, CharacterTechniqueSettings stats, string folder)
+    {
+        int[] defaults = null;
+        if (isNew && stats.FantasyMask != 255) {
+            defaults = FantasyCharacterStats.Lookup(folder, templateId, stats.rarity)
+                ?? stats.fantasyStatBaseline;
+            // When no Fantasy data is configured, keep the previous inheritance
+            // behavior for untouched cards rather than inventing stats.
+            if (defaults?.Length != 8 && stats.FantasyMask == 0) return null;
+            if (defaults?.Length != 8)
+                throw new InvalidDataException(templateId + ": " + LocalizationManager.GetText("FantasyStatsMissing", "CharacterMaker"));
+        }
+        var fields = new List<string>();
+        for (int i = 0; i < 8; i++) {
+            bool edited = (stats.FantasyMask & (1 << i)) != 0;
+            if (!edited && !isNew) continue;
+            fields.Add(CharacterIdentityCatalog.StatNames[i] + " = " + Value(edited ? stats.FantasyValues[i] : defaults[i]));
+        }
+        return "{ " + string.Join(", ", fields) + " }";
+    }
+
+    // VRFW creates the series membership team from <mod>.<lowercase section>.
+    internal static string SeriesKey(string series)
+    {
+        const string marker = ".Series.";
+        int index = series.LastIndexOf(marker, StringComparison.Ordinal);
+        if (index < 1 || index + marker.Length == series.Length) throw new InvalidDataException("Invalid series: " + series);
+        return series.Substring(0, index) + "." + series.Substring(index + marker.Length).ToLowerInvariant();
+    }
+
+    internal static void WriteResources(CharacterMakerDocument[] documents, string[] resolvedIds, string data, string root, string series = null, bool forceSeries = false)
     {
         if (documents.Length != resolvedIds.Length) throw new InvalidDataException("Fantasy character result count mismatch.");
         string basePath = Find(data, "character", "chara_base_");
@@ -60,7 +90,13 @@ internal static class CharacterFantasyExporter
             if (doc.freeSoulInShop) text.Append("\n[").Append(entry).Append(".recruit]\nprice = 0\nrequires = []\ntrials = []\n");
             // Do not pin global serial / sort indexes allocated by the retail writer.
             text.Append("\n[").Append(entry).Append(".base]\n");
+            bool customSeries = series != null && (forceSeries || doc.identity?.useModSeries == true);
             for (int n = 0; n < row.Values.Length; n++) {
+                // Keep the native series. Album membership is supplied by the series belong team.
+                if (customSeries && n == 18) {
+                    text.Append(BaseFields[n]).Append(" = ").Append(Id(G4Runtime.G4TextureParser.Crc32Utf8(SeriesKey(series)))).Append("\n");
+                    continue;
+                }
                 if (n == 0 || n == 1 || n == 2 || n == 21 || n == 6 || !doc.IsNew && Equals(row.Values[n], original.Values[n])) continue;
                 text.Append(BaseFields[n]).Append(" = ").Append(Value(row.Values[n])).Append('\n');
             }
@@ -85,10 +121,18 @@ internal static class CharacterFantasyExporter
                             : G4Runtime.G4TextureParser.Crc32("pc_para_" + resolvedIds[i] + "_" + v.parameterId.ToString("X8"))));
                     template = templateCards.Single(r => r.UInt(0) == (variant?.parameterId ?? throw new InvalidDataException("Fantasy card template missing.")));
                 } else template = templateCards.Single(r => r.UInt(0) == card.UInt(0));
-                if (!doc.IsNew && Same(card, template)) continue;
+                var stats = doc.identity?.techniques?.SingleOrDefault(v => v.parameterId == template.UInt(0));
+                bool changedStats = stats != null && stats.FantasyMask != 0;
+                if (!doc.IsNew && !changedStats && Same(card, template)) continue;
                 text.Append("\n[[").Append(entry).Append(".cards]]\nid = ").Append(Id(card.UInt(0))).Append('\n');
                 if (doc.IsNew) text.Append("from = ").Append(Id(template.UInt(0))).Append('\n');
                 text.Append("cells = ").Append(Cells(card, template, 2)).Append('\n');
+                // VRFW requires a full stats block for every new card, even with from = ... .
+                if (doc.IsNew || changedStats) {
+                    string values = StatFields(doc.IsNew, doc.TemplateId, stats, FantasyCharacterStats.Folder);
+                    if (values != null) text.Append("stats = ").Append(values).Append('\n');
+                    else AppLog.Warning(doc.TemplateId + " / " + Id(card.UInt(0)) + ": " + LocalizationManager.GetText("FantasyStatsMissing", "CharacterMaker"));
+                }
             }
             if (doc.IsNew) foreach (string locale in CharacterIdentityCatalog.Locales) {
                 text.Append("\n[character.text.").Append(locale).Append("]\n");

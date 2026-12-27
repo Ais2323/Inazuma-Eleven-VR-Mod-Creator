@@ -21,6 +21,7 @@ public sealed partial class EffectSceneController:BaseUIController {
    Loading.UpdateText(T("EffectCatalogLoading"));yield return null;catalog=new HissatsuCatalog();
   }
   editor.saveApplyButton.gameObject.SetActive(EffectEditorSession.Apply!=null);
+  bool openingClip=EffectEditorSession.Pending!=null||EffectEditorSession.Source!=null;
   if(EffectEditorSession.Pending!=null){var value=EffectEditorSession.Pending.Copy();EffectEditorSession.Pending=null;yield return editor.LoadDocument(value.motion,null);}
   else if(EffectEditorSession.Source!=null){var native=EffectEditorSession.Source;EffectEditorSession.Source=null;MotionMakerDocument motion=null;
    if(native.IsAuthored)motion=native.authoredMotion.Copy();else yield return MotionRuntime.Import(native,editor.modelParent,editor.previewCamera,d=>motion=d,()=>!isActiveAndEnabled);
@@ -28,6 +29,12 @@ public sealed partial class EffectSceneController:BaseUIController {
    if(!string.IsNullOrEmpty(motion.sourceEvent)){var entry=catalog.Entries.FirstOrDefault(e=>e.Id==motion.sourceSkillId&&e.Resource==motion.sourceResource);if(entry!=null){var ev=HissatsuEvent.Read(motion.sourceEvent);var cut=ev.Cuts.FirstOrDefault(c=>c.Name==motion.sourceMotion);if(cut!=null)foreach(var item in EffectCatalog.Objects(entry,ev))EffectCatalog.Add(doc,entry,ev,cut,item.actor);}}
    yield return editor.LoadDocument(doc,null);
   }else if(editor.Document==null)yield return editor.LoadDocument(EffectMakerDocument.WithMotion(MotionMakerDocument.New()),null);
+  if(openingClip && editor.Document!=null){
+   var first=editor.Document.audio.Where(a=>a.enabled && a.shout && !a.characterShout)
+    .SelectMany(a=>a.events.keys.Select(k=>(a.id,key:k)))
+    .Where(k=>k.key.frame>=0 && k.key.frame<editor.Document.lengthFrames).OrderBy(k=>k.key.frame).FirstOrDefault();
+   if(first.id!=null){editor.Select(first.id);editor.ChooseKey(first.key);}
+  }
   RefreshInspector();
  }
  internal void New(){var motion=BaseMotion(editor.Document);editor.LoadEffects(EffectMakerDocument.WithMotion(motion));file=null;}

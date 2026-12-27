@@ -136,7 +136,7 @@ public sealed class CharacterMakerBatchExporter
         }
         return RawTexture.Write(container, layers);
     }
-    public static bool WriteMergedCharacterSettings(IEnumerable<CharacterMakerDocument> documents, string outputRoot, CharacterCatalog shared = null)
+    public static bool WriteMergedCharacterSettings(IEnumerable<CharacterMakerDocument> documents, string outputRoot, CharacterCatalog shared = null, bool writeNativeStats = true)
     {
         CharacterMakerDocument[] saved = documents.ToArray();
         if (saved.Length == 0) return false;
@@ -169,7 +169,7 @@ public sealed class CharacterMakerBatchExporter
             uint skin = EncodeColor(document.skinColor);
             bool rowChanged = model.UInt(4) != replacement.UInt(0) || model.Int(31) != NativeBodyShape.ToNativeChestSize(document.chestSize) ||
                 model.Int(12) != document.uniformCollar || model.Int(13) != (hem == 1 ? 1 : 0) || model.UInt(16) != skin;
-            rowChanged |= identityWriter.Apply(document.identity, document.targetId, character, model);
+            rowChanged |= identityWriter.Apply(document.identity, document.targetId, character, model, writeNativeStats);
             uint uniform = NativeUniformFashion.ExportModel(model.UInt(5), replacement, document.uniformSleeve, hem);
             rowChanged |= model.UInt(5) != uniform;
             iconsWritten |= NativeUniformFashion.WriteHemIconFallbacks(uniform, replacement, outputRoot);

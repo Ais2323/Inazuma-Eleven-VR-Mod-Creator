@@ -19,7 +19,19 @@ internal static class FantasyManualCatalogNumbers
     internal static string RegistryPath => Path.Combine(SettingManager.DataDirectory, "fantasy-manual-numbers.json");
     internal static string Key(string mod, string skill) => mod + "." + mod + "." + skill + "#catalog";
 
-    internal static Dictionary<string, int> Allocate(Dictionary<string, int> requests, string modRoot)
+    // Use the same title regardless of UI language or the order of translations.
+    // The framework pin key stays separate so a renamed move keeps its number.
+    internal static string Seed(string mod, HissatsuMakerDocument doc)
+    {
+        string title = doc.info.Where(i => i != null && !string.IsNullOrWhiteSpace(i.name))
+            .OrderByDescending(i => string.Equals(i.locale, "en", StringComparison.OrdinalIgnoreCase))
+            .ThenBy(i => i.locale, StringComparer.Ordinal)
+            .ThenBy(i => i.name, StringComparer.Ordinal)
+            .Select(i => i.name.Trim()).FirstOrDefault() ?? doc.newKey;
+        return (mod.Trim() + ":" + title).Normalize(NormalizationForm.FormC);
+    }
+
+    internal static Dictionary<string, int> Allocate(Dictionary<string, string> requests, string modRoot)
     {
         if (requests.Count == 0) return new Dictionary<string, int>(StringComparer.Ordinal);
         var reserved = new HashSet<int>();
@@ -37,7 +49,7 @@ internal static class FantasyManualCatalogNumbers
     }
 
     // Explicit arguments keep allocation tests independent of the user's settings.
-    internal static Dictionary<string, int> Allocate(Dictionary<string, int> requests, HashSet<int> reserved,
+    internal static Dictionary<string, int> Allocate(Dictionary<string, string> requests, HashSet<int> reserved,
         Dictionary<string, int> installed, string registryPath)
     {
         if (requests.Count == 0) return new Dictionary<string, int>(StringComparer.Ordinal);
@@ -63,16 +75,12 @@ internal static class FantasyManualCatalogNumbers
                 throw new InvalidDataException("Fantasy manual catalog number conflict: " + key + " = " + number + ". Existing item numbers were not reassigned.");
             result.Add(key, number); used.Add(number);
         }
-        // Reserve existing and explicit pins before allocating any new key.
-        foreach (var request in requests.OrderBy(p => p.Key, StringComparer.Ordinal)) {
-            bool known = claims.TryGetValue(request.Key, out int number);
-            if (request.Value != 0 && known && request.Value != number)
-                throw new InvalidDataException("Manual number override would change an existing allocation: " + request.Key);
-            if (request.Value != 0 || known) Keep(request.Key, request.Value != 0 ? request.Value : number);
-        }
-        foreach (string key in requests.Keys.OrderBy(k => k, StringComparer.Ordinal)) {
-            if (result.ContainsKey(key)) continue;
-            int start = (int)(G4TextureParser.Crc32Utf8(key.Normalize(NormalizationForm.FormC)) % Last);
+        // Existing numbers belong to the mod/skill pair, never to a reusable save.
+        // All claims are already reserved, including keys outside this export.
+        foreach (var request in requests.OrderBy(p => p.Value, StringComparer.Ordinal).ThenBy(p => p.Key, StringComparer.Ordinal)) {
+            string key = request.Key;
+            if (claims.TryGetValue(key, out int pinned)) { Keep(key, pinned); continue; }
+            int start = (int)(G4TextureParser.Crc32Utf8(request.Value) % Last);
             int number = 0;
             for (int i = 0; i < Last; i++) {
                 int candidate = First + (start + i) % Last;
@@ -94,7 +102,7 @@ internal static class FantasyManualCatalogNumbers
         return result;
     }
 
-    internal static Dictionary<string, int> ReadInstalledPins(string parent)
+    internal static Dictionary<string, int> ReadInstalledPins(string parent, string space = "item_catalog")
     {
         var result = new Dictionary<string, int>(StringComparer.Ordinal);
         if (!Directory.Exists(parent)) return result;
@@ -103,21 +111,21 @@ internal static class FantasyManualCatalogNumbers
             string pins = Path.Combine(directory, "Framework/NumberPins");
             if (!Directory.Exists(pins)) continue;
             foreach (string path in Directory.GetFiles(pins, "*.toml", SearchOption.AllDirectories))
-                ReadPins(File.ReadAllText(path, Encoding.UTF8), path, result);
+                ReadPins(File.ReadAllText(path, Encoding.UTF8), path, result, space);
         }
         foreach (string path in Directory.GetFiles(parent, "*.vrmod").OrderBy(p => p, StringComparer.Ordinal)) {
             using var archive = ZipFile.OpenRead(path);
             foreach (var entry in archive.Entries.Where(e => e.FullName.Replace('\\', '/').StartsWith("Framework/NumberPins/", StringComparison.OrdinalIgnoreCase) && e.FullName.EndsWith(".toml", StringComparison.OrdinalIgnoreCase))) {
                 using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
-                ReadPins(reader.ReadToEnd(), path + "/" + entry.FullName, result);
+                ReadPins(reader.ReadToEnd(), path + "/" + entry.FullName, result, space);
             }
         }
         return result;
     }
 
-    internal static void ReadPins(string text, string source, Dictionary<string, int> result)
+    internal static void ReadPins(string text, string source, Dictionary<string, int> result, string space = "item_catalog")
     {
-        if (!Regex.IsMatch(text, @"(?m)^\s*space\s*=\s*[""']item_catalog[""']\s*(?:#.*)?$")) return;
+        if (!Regex.IsMatch(text, @"(?m)^\s*space\s*=\s*[""']" + Regex.Escape(space) + @"[""']\s*(?:#.*)?$")) return;
         bool numbers = false;
         foreach (string raw in text.Split('\n')) {
             string line = raw.Trim();
@@ -125,7 +133,7 @@ internal static class FantasyManualCatalogNumbers
             if (line.StartsWith("[", StringComparison.Ordinal)) { numbers = Regex.IsMatch(line, @"^\[numbers\]\s*(?:#.*)?$"); continue; }
             if (!numbers) continue;
             var match = Regex.Match(line, "^(\"(?:\\\\.|[^\"\\\\])*\"|'[^']*')\\s*=\\s*(0x[0-9a-fA-F_]+|[0-9_]+)\\s*(?:#.*)?$");
-            if (!match.Success) throw new InvalidDataException("Unsupported item catalog pin syntax: " + source + " / " + line);
+            if (!match.Success) throw new InvalidDataException("Unsupported " + space + " pin syntax: " + source + " / " + line);
             string token = match.Groups[1].Value;
             string key = token[0] == '\'' ? token.Substring(1, token.Length - 2) : JsonConvert.DeserializeObject<string>(token);
             string value = match.Groups[2].Value.Replace("_", "");

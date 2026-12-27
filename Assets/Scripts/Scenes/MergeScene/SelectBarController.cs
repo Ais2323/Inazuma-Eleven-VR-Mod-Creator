@@ -12,8 +12,12 @@ public class SelectBarController : MonoBehaviour
         this.path = path;
     }
 
+    public System.Action removed;
+
     public void OnClickClose()
     {
+        transform.SetParent(null, false);
         Destroy(gameObject);
+        removed?.Invoke();
     }
 }

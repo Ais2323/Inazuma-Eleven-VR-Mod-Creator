@@ -10,7 +10,7 @@ using System.Text;
 
 public enum ModExportType { Viola, InazumaFantasy }
 
-public class MergeManager : MonoBehaviour
+public partial class MergeManager : MonoBehaviour
 {
     public GameObject SelectBarPrefab;
     public Transform SelectBarContentParent;
@@ -19,41 +19,12 @@ public class MergeManager : MonoBehaviour
 
     public void OnClickOpen() => Loading.Perform(() => OnClickOpenCore(), "LoadingRead");
 
-    void OnClickOpenCore()
-    {
-        string[] paths = StandaloneFileBrowser.OpenFilePanel(
-            "Select CharacterMaker / UniformMaker / HissatsuMaker saves", "", new[] { new ExtensionFilter("Maker saves", "charamaker", "uniformmaker", "hissatsumaker") }, true);
-        if (paths == null || paths.Length == 0) return;
-        var existing = new HashSet<string>(
-            SelectBarContentParent.GetComponentsInChildren<SelectBarController>(true)
-                .Where(value => !string.IsNullOrWhiteSpace(value.path))
-                .Select(value => Path.GetFullPath(value.path)),
-            StringComparer.OrdinalIgnoreCase);
-        foreach (string selected in paths)
-        {
-            if (string.IsNullOrWhiteSpace(selected)) continue;
-            string path;
-            try { path = Path.GetFullPath(selected); }
-            catch (Exception exception) { AppLog.Warning("無效路徑：" + exception.Message); continue; }
-            if (!existing.Add(path)) continue;
-            GameObject bar = Instantiate(SelectBarPrefab, SelectBarContentParent, false);
-            SelectBarController controller = bar.GetComponent<SelectBarController>();
-            if (controller == null)
-            {
-                Destroy(bar);
-                AppLog.Error("SelectBarPrefab 缺少 SelectBarController。");
-                continue;
-            }
-            controller.SetPath(path);
-        }
-    }
-
     public void OnClickExport() => Loading.Run(() => ExportSelected(), () => AppLog.Info("Mod export cancelled."));
 
     System.Collections.IEnumerator ExportSelected()
     {
         string[] paths = SelectBarContentParent.GetComponentsInChildren<SelectBarController>(true)
-            .Select(value => value.path).Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value.path).Where(value => !string.IsNullOrWhiteSpace(value) && !IsInfo(value))
             .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).ThenBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
         if (paths.Length == 0) { AppLog.Error("Add .charamaker, .uniformmaker or .hissatsumaker saves first."); yield break; }
         string modName = modNameInput != null ? modNameInput.text.Trim() : "";
@@ -83,19 +54,19 @@ public class MergeManager : MonoBehaviour
         Loading.UpdateProgress(35);
         yield return null;
         string modRoot = null;
-        yield return ExportModSteps(modName, folders[0], documents, uniforms, exportType, skills, value => modRoot = value);
+        yield return ExportModSteps(modName, folders[0], documents, uniforms, exportType, skills, value => modRoot = value, info);
         AppLog.Result("Mod exported: " + modRoot);
         Loading.UpdateProgress(100);
     }
     public static string ExportMod(string modName, string parent, IEnumerable<CharacterMakerDocument> documents, IEnumerable<UniformMakerDocument> uniforms = null,
-        ModExportType exportType = ModExportType.Viola, IEnumerable<HissatsuMakerDocument> skills = null)
+        ModExportType exportType = ModExportType.Viola, IEnumerable<HissatsuMakerDocument> skills = null, ModInfoDocument metadata = null)
     {
         string result = null;
-        HissatsuFantasyExporter.Drain(ExportModSteps(modName, parent, documents, uniforms, exportType, skills, value => result = value));
+        HissatsuFantasyExporter.Drain(ExportModSteps(modName, parent, documents, uniforms, exportType, skills, value => result = value, metadata));
         return result;
     }
     internal static System.Collections.IEnumerator ExportModSteps(string modName, string parent, IEnumerable<CharacterMakerDocument> documents,
-        IEnumerable<UniformMakerDocument> uniforms, ModExportType exportType, IEnumerable<HissatsuMakerDocument> skills, Action<string> ready)
+        IEnumerable<UniformMakerDocument> uniforms, ModExportType exportType, IEnumerable<HissatsuMakerDocument> skills, Action<string> ready, ModInfoDocument settings = null)
     {
         if (!Enum.IsDefined(typeof(ModExportType), exportType)) throw new ArgumentOutOfRangeException(nameof(exportType));
         modName = (modName ?? "").Trim();
@@ -120,30 +91,40 @@ public class MergeManager : MonoBehaviour
             string data = Path.Combine(stage, "data");
             Directory.CreateDirectory(data);
             bool viola = exportType == ModExportType.Viola;
+            settings ??= new ModInfoDocument();
+            if (string.IsNullOrWhiteSpace(viola ? settings.violaVersion : settings.fantasyVersion))
+                throw new InvalidDataException(LocalizationManager.GetText("VersionRequired", "MergeScene"));
+            bool force = !viola && settings.forceSeries;
+            bool hasSeries = force || (!viola && characters.Any(c => c.identity?.useModSeries == true));
+            string seriesStage = Path.Combine(stage, ".package");
+            string series = hasSeries ? settings.WriteSeries(seriesStage, prefix, directory) : null;
             string[] characterIds = characters.Length > 0
                 ? CharacterMakerExportBatch.Export(characters, data, modName, writeRegistry: viola,
-                    techniques: moves, techniqueNamespace: exportType == ModExportType.InazumaFantasy ? prefix : null)
+                    techniques: moves, techniqueNamespace: exportType == ModExportType.InazumaFantasy ? prefix : null, customSeries: series)
                 : Array.Empty<string>();
             if (kits.Length > 0) UniformMakerExporter.Export(kits, data, modName, writeRegistry: viola);
             if (viola) {
-                var metadata = new JObject { ["Name"] = modName, ["Author"] = "", ["ModVersion"] = "1.0", ["GameVersion"] = "", ["ModLink"] = "" };
+                var metadata = new JObject { ["Name"] = modName, ["Author"] = settings.author, ["ModVersion"] = settings.violaVersion, ["GameVersion"] = settings.gameVersion, ["ModLink"] = settings.modLink };
                 File.WriteAllText(Path.Combine(stage, "mod_data.json"), metadata.ToString());
             }
             else {
-                UniformMakerExporter.WriteFantasyShop(kits, data, stage, modName);
+                UniformMakerExporter.WriteFantasyShop(kits, data, stage, modName, force ? series : null);
                 if (kits.Length > 0)
                     UniformMakerExporter.WriteFantasyUniformResources(data, stage, modName, preserveCharacterData: characters.Length > 0);
                 if (characters.Length > 0)
-                    CharacterFantasyExporter.WriteResources(characters, characterIds, data, stage);
-                yield return HissatsuFantasyExporter.ExportSteps(moves, stage, prefix);
+                    CharacterFantasyExporter.WriteResources(characters, characterIds, data, stage, series, force);
+                yield return HissatsuFantasyExporter.ExportSteps(moves, stage, prefix, force ? series : null);
                 Loading.UpdateText("Package mod " + modName);Loading.UpdateProgress(92);
                 yield return null;
-                WriteFantasyPackage(stage, data, prefix, modName);
+                WriteFantasyPackage(stage, data, prefix, modName, settings, force ? series : null);
             }
             // A newly owned staging folder is moved into a checked sibling, never an existing mod.
             yield return null;
             if (!viola) CharacterFantasyExporter.ValidatePackage(stage, characterIds);
-            Directory.Move(stage, target);
+            if (hasSeries) {
+                FantasyLayout.Build(stage, seriesStage, prefix);
+                Directory.Move(seriesStage, target);
+            } else Directory.Move(stage, target);
             ready(target);
         } finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
     }
@@ -151,7 +132,7 @@ public class MergeManager : MonoBehaviour
     // The Fantasy ModLoader reads assets by their game-relative path (without
     // data/common or data/dx11). It infers the root from the native file type and
     // game catalog. In particular, cpk_list.cfg.bin must never be overridden.
-    static void WriteFantasyPackage(string stage, string data, string id, string name)
+    static void WriteFantasyPackage(string stage, string data, string id, string name, ModInfoDocument settings, string series)
     {
         if (!string.Equals(Path.GetDirectoryName(Path.GetFullPath(data)), Path.GetFullPath(stage), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Fantasy data must belong to the current staging directory.");
@@ -173,9 +154,10 @@ public class MergeManager : MonoBehaviour
         // Only this export's newly created staging directory is removed.
         Directory.Delete(data, true);
         string Quote(string value) => Newtonsoft.Json.JsonConvert.ToString(value);
-        string manifest = "id = " + Quote(id) + "\nname = " + Quote(name) + "\nversion = \"1.0.0\"\nauthor = \"\"\n" +
-            "description = \"Created with Inazuma Eleven VR Mod Creator\"\npriority = 0\nloader_min = \"2.0.0\"\n" +
+        string manifest = "id = " + Quote(id) + "\nname = " + Quote(name) + "\nversion = " + Quote(settings.fantasyVersion) + "\nauthor = " + Quote(settings.author ?? "") +
+            "\ndescription = " + Quote(settings.description ?? "") + "\npriority = 0\nloader_min = \"2.0.0\"\n" +
             "prefix = " + Quote(id) + "\nfolder = " + Quote(id) + "\n";
+        if (series != null) manifest += "series = " + Quote(series) + "\n";
         // Overlay assets alone do not opt a Mod into execution of Lua patches.
         // Declare both the bridge module and root whenever we emit menu code.
         string luaRoot = Path.Combine(stage, "assets", "lua");

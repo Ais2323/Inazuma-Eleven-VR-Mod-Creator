@@ -9,6 +9,7 @@ public sealed class CharacterIdentitySettings
     public string sourceId;
     public int gender, originalGender, affinity, originalAffinity, position, originalPosition, subPosition, originalSubPosition;
     public uint academicYear, originalAcademicYear, sourceSeries, originalSourceSeries, team, originalTeam;
+    public bool useModSeries;
     public uint techniqueParameterId;
     public List<CharacterTechniqueSettings> techniques;
     public List<CharacterLocalizedIdentity> locales = new();
@@ -27,6 +28,49 @@ public sealed class CharacterTechniqueSettings
 {
     public uint parameterId;
     public int rarity, affinity;
+    // Native order: agility precedes intelligence. Stamina is Fantasy-only.
+    public int statMask;
+    public int[] statValues = new int[8];
+    public bool separateFantasyStats;
+    public int fantasyStatMask;
+    public int[] fantasyStatValues;
+    public int[] fantasyStatBaseline;
+    // Older documents used one set of explicit edits for both targets.
+    public int FantasyMask => separateFantasyStats ? fantasyStatMask : statMask;
+    public int[] FantasyValues => separateFantasyStats ? fantasyStatValues : statValues;
+
+    public void SeparateStats()
+    {
+        if (separateFantasyStats) return;
+        fantasyStatMask = statMask;
+        fantasyStatValues = new int[8];
+        if (statValues != null) Array.Copy(statValues, fantasyStatValues, Math.Min(8, statValues.Length));
+        statMask &= 127;
+        separateFantasyStats = true;
+    }
+
+    public void SetFantasyStat(int index, int? value, int[] defaults)
+    {
+        SeparateStats();
+        if (fantasyStatValues == null || fantasyStatValues.Length != 8) Array.Resize(ref fantasyStatValues, 8);
+        bool changed = value.HasValue && value != defaults?[index];
+        fantasyStatValues[index] = changed ? value.Value : 0;
+        if (changed) fantasyStatMask |= 1 << index;
+        else fantasyStatMask &= ~(1 << index);
+        if (fantasyStatMask == 0) fantasyStatBaseline = null;
+        else if (defaults != null) fantasyStatBaseline = (int[])defaults.Clone();
+    }
+
+    public bool HasStat(int index) => (statMask & (1 << index)) != 0;
+    public int Stat(int index, int inherited) => HasStat(index) ? statValues[index] : inherited;
+    public void SetStat(int index, int value, int inherited)
+    {
+        if (index < 7) SeparateStats();
+        if (statValues == null || statValues.Length != 8) Array.Resize(ref statValues, 8);
+        statValues[index] = value == inherited ? 0 : value;
+        if (value == inherited) statMask &= ~(1 << index);
+        else statMask |= 1 << index;
+    }
     public bool hasBuildType;
     public int buildType, originalBuildType;
     public uint[] skills, originalSkills;
