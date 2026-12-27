@@ -13,10 +13,13 @@ Each editor operates in a separate scene and has its own save format:
 * Character Maker → .charamaker
 * Uniform Maker → .uniformmaker
 * Hissatsu Maker → .hissatsumaker
+* Merge Export → .infomaker
 Hissatsu Maker is currently the most complex editor. It includes two additional tools:
 * Motion Maker (.motionmaker) — edits character animations, ball movement, and camera movements.
 * Effect Maker (.effectmaker) — edits visual effects, sound effects, and voice triggers.
 These two tools are used to create and customize Hissatsu animations. Once applied and saved in Hissatsu Maker, their data is included in the .hissatsumaker file, so you don't need to include them separately in Merge Export.
+.infomaker will store mod-related information, including custom series categories, mod details, and more.
+
 How to export a mod
 1. Create or edit your content in the corresponding editor.
 2. Save your work as a Maker file.
