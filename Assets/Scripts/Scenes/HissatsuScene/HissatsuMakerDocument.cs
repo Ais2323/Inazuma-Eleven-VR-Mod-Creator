@@ -14,6 +14,7 @@ public sealed class HissatsuMakerDocument
     public uint sourceSkillId;
     public string sourceResource;
     public bool isNew,alternateAnimation;
+    public bool createdBlank;
     public bool sellInShop,freeInShop;
     public int shopPrice=1;
     public string newKey,voiceSource;
@@ -21,6 +22,35 @@ public sealed class HissatsuMakerDocument
     public HissatsuGameplaySettings gameplay=new();
     public List<HissatsuLocalizedInfo> info=new();
     public List<HissatsuClipSequence> sequences=new();
+    internal static HissatsuMakerDocument Blank(HissatsuCatalog.Entry entry)
+    {
+        var doc=new HissatsuMakerDocument{
+            sourceSkillId=entry.Id,sourceResource=entry.Resource,isNew=true,createdBlank=true,
+            newKey=Guid.NewGuid().ToString("N"),audioRevision=1,
+            info=HissatsuInfoCatalog.Read(entry).Select(i=>new HissatsuLocalizedInfo{locale=i.locale,name="",description=""}).ToList(),
+            hasGameplaySettings=true,gameplay=entry.Gameplay.Copy()
+        };
+        doc.gameplay.hasParticipants=true;
+        doc.gameplay.participants=1;
+        doc.gameplay.partner1=doc.gameplay.partner2=doc.gameplay.partner3=0;
+        doc.sequences.Add(new HissatsuClipSequence{eventName=entry.Event});
+        if(!string.IsNullOrEmpty(entry.AlternateEvent))
+            doc.sequences.Add(new HissatsuClipSequence{eventName=entry.AlternateEvent});
+        doc.Validate();
+        return doc;
+    }
+    internal HissatsuMakerDocument ForExport()
+    {
+        if(!isNew||!createdBlank)return this;
+        var fallback=info.FirstOrDefault(i=>!string.IsNullOrWhiteSpace(i.name))
+            ??throw new InvalidDataException("Enter a name for the new technique before export.");
+        // Only fill missing languages on the export copy. Keep translation fields editable.
+        var copy=(HissatsuMakerDocument)MemberwiseClone();
+        copy.info=info.Select(i=>string.IsNullOrWhiteSpace(i.name)
+            ?new HissatsuLocalizedInfo{locale=i.locale,name=fallback.name,description=string.IsNullOrWhiteSpace(i.description)?fallback.description:i.description,telopPng=i.telopPng}
+            :i).ToList();
+        return copy;
+    }
     internal void Validate()
     {
         if((version!=1&&version!=2&&version!=3)||sourceSkillId==0||string.IsNullOrEmpty(sourceResource)||info==null||sequences==null)
@@ -110,6 +140,14 @@ public sealed class HissatsuMotionClip
     public uint sourceSkillId;
     public bool neutralIncomingBall;
     internal string EventFor(string fallback)=>string.IsNullOrEmpty(sourceEvent)?fallback:sourceEvent;
+    internal MotionMakerDocument AudioMotion=>hasEffects?effects.motion:IsAuthored?authoredMotion:null;
+    internal int AudioStartFrame=>string.IsNullOrEmpty(AudioMotion?.sourceEvent)?startFrame:AudioMotion.sourceStart;
+    // A blank motion borrows an event layout for export, but has no donor audio.
+    internal string AudioEventFor(string fallback){
+        var motionDoc=AudioMotion;
+        return motionDoc==null?EventFor(fallback):
+            string.IsNullOrEmpty(motionDoc.sourceEvent)?sourceEvent:motionDoc.sourceEvent;
+    }
     internal HissatsuMotionClip Copy()=>JsonUtility.FromJson<HissatsuMotionClip>(JsonUtility.ToJson(this));
     internal float Duration=>hasEffects?effects.motion.Duration:IsAuthored?authoredMotion.Duration:(endFrame-startFrame)/60f;
 }

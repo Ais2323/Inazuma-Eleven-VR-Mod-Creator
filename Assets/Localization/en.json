@@ -374,9 +374,14 @@
         "ModNamePlaceholder": "Enter mod name"
     },
     "HissatsuScene": {
+        "ClearMove": "Clear",
+        "ClearMoveDescription": "Clear the current move and return to an empty editor. You can then use Add to start a new move.",
+        "ClearMoveWarning": "Clear the current move?\nUnsaved changes will be lost.",
+        "ClearMoveConfirm": "Clear move",
+        "ClearMoveCancel": "Cancel",
         "SaveDescription": "Save move settings and clips as a .hissatsumaker file for Merge Export.",
         "LoadDescription": "Open a .hissatsumaker file to load the move and its clip order.",
-        "AddDescription": "Create a separate move from the current settings. Keep the clips and clear fixed partners. The original move remains available.",
+        "AddDescription": "With no move selected, start a blank move in this category. With a move selected, copy its settings and clips and clear fixed partners.",
         "ClipAddDescription": "Append a clip to this move. Copy one from another move, import a motion file or start with a blank clip.",
         "HissatsuSelectSourceSkillDescription": "Choose a source move, then select one of its clips to append.",
         "HissatsuNewMotionDescription": "Start a blank motion clip and set up the players and camera.",

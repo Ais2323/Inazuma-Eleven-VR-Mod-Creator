@@ -58,7 +58,7 @@ public sealed partial class HissatsuSceneController {
     }
     void UpdateTelop(){
         if(!telopDirty||Time.realtimeSinceStartup<telopRefreshAt||infoPanel==null||!infoPanel.activeInHierarchy&&Sequence?.hasTelopTiming!=true)return;
-        telopDirty=false;var info=CurrentInfo;if(info==null){ClearTelop();telopStatus.text="";return;}
+        telopDirty=false;var info=CurrentInfo;if(info==null||string.IsNullOrWhiteSpace(info.name)&&string.IsNullOrEmpty(info.telopPng)){ClearTelop();telopStatus.text="";return;}
         int element=TelopElement;string signature=settings.sourceResource+"|"+info.locale+"|"+info.name+"|"+element+"|"+info.telopPng;
         if(signature==telopSignature)return;
         try{

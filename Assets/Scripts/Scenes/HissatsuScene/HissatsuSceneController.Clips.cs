@@ -83,7 +83,6 @@ public sealed partial class HissatsuSceneController
         int request=ticket;yield return EnsureImportedPreview(clip,request);
         if(request!=ticket||Sequence!=sequence||!isActiveAndEnabled)yield break;
         sequence.clips.Add(clip);addingClip=false;BuildClipRows();SelectClip(sequence.clips.Count-1);RefreshInfo();
-        progress.interactable=playButton.interactable=true;
     }
     public void RemoveSelectedClip()
     {
@@ -92,7 +91,6 @@ public sealed partial class HissatsuSceneController
         selectedClip=-1;playing=false;addingClip=false;BuildClipRows();
         if(next>=0)SelectClip(next);
         else{editorMode=0;position=0;EvaluateActive(0);RefreshModes();UpdateControls();}
-        progress.interactable=playButton.interactable=sequence.clips.Count>0;
     }
     static string ClipPreviewKey(HissatsuMotionClip clip)=>clip.sourceEvent+"|"+clip.assignedModel+"|"+clip.assignedPath+"|"+clip.neutralIncomingBall;
     IEnumerator EnsureImportedPreviews(HissatsuClipSequence sequence,int request)

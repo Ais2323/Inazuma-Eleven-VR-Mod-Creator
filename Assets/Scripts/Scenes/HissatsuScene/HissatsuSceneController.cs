@@ -97,7 +97,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
         while(Loading.IsRunning){if(request!=ticket||!isActiveAndEnabled)yield break;yield return null;}
         if(request==ticket&&isActiveAndEnabled)Loading.Run(()=>LoadSelection(entry,alternate,request),()=>{ticket++;});
     }
-    IEnumerator LoadSelection(HissatsuCatalog.Entry entry,bool alternate,int request)
+    IEnumerator LoadSelection(HissatsuCatalog.Entry entry,bool alternate,int request,bool createBlank=false)
     {
         selectionLoading=true;playing=false;
         progress.interactable=playButton.interactable=false;
@@ -115,15 +115,18 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
                 cache.Add(cacheKey,next);stored=true;
             }
             if(request!=ticket)yield break;
+            if(createBlank)settings=HissatsuMakerDocument.Blank(entry);
             if(active!=null)active.Root.SetActive(false);active=next;lastLoggedCut=null;selected=entry;alternateAnimation=alternate;position=0;playing=false;dragging=false;resumeAfterDrag=false;
             PrepareEditing(entry);yield return EnsureImportedPreviews(Sequence,request);if(request!=ticket)yield break;yield return PrepareAudio(()=>request!=ticket||!isActiveAndEnabled);if(request!=ticket)yield break;EvaluateActive(0);playing=PlaybackDuration>0;if(playing)BeginAudioPlayback();UpdateTarget();recent.Remove(cacheKey);recent.Add(cacheKey);
             while(recent.Count>3){string key=recent[0];recent.RemoveAt(0);cache[key].Dispose();cache.Remove(key);}
             foreach(string warning in active.Warnings.Distinct())AppLog.Warning("[Hissatsu] "+entry.Resource+" / "+warning);
-            progress.interactable=playButton.interactable=PlaybackDuration>0;UpdateButtons();UpdateControls();
+            UpdateButtons();UpdateControls();
         }finally{selectionLoading=false;if(pending!=null&&!stored)pending.Dispose();}
     }
     void Update()
     {
+        if(clearDialog!=null&&clearDialog.activeSelf&&UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame==true)
+            CloseClearDialog(false);
         UpdateTelop();UpdateTelopPlayback();
         if(catalog!=null&&locale!=UniformCatalog.Locale){catalog=new HissatsuCatalog();locale=UniformCatalog.Locale;SelectCategory(category);}
         if(!focused||!isActiveAndEnabled)return;
@@ -163,6 +166,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     }
     void UpdateButtons()
     {
+        RefreshAddButton();
         UpdateAnimationButtons();
         for(int i=0;i<categories.Count;i++)categories[i].interactable=i!=category;
         for(int i=0;i<items.Count;i++)items[i].interactable=settings?.isNew==true||selected?.Id!=filtered[i].Id;
@@ -186,8 +190,11 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     }
     void UpdateControls()
     {
-        progress.SetValueWithoutNotify(active==null?0:position/Mathf.Max(.001f,PlaybackDuration));
-        timeText.text=$"{position:0.00} / {PlaybackDuration:0.00} s";
+        var duration=PlaybackDuration;
+        // Returning from the motion editor can repopulate an empty timeline.
+        progress.interactable=playButton.interactable=active!=null&&duration>0;
+        progress.SetValueWithoutNotify(active==null?0:position/Mathf.Max(.001f,duration));
+        timeText.text=$"{position:0.00} / {duration:0.00} s";
         if(playText!=null)playText.text=LocalizationManager.GetText(playing?"HissatsuPause":"HissatsuPlay");
         if(playIcon!=null)playIcon.SetActive(!playing);
         if(pauseIcon!=null)pauseIcon.SetActive(playing);
@@ -195,6 +202,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     void UpdateTarget()
     {
         if(display==null||previewCamera==null)return;
+        if(active==null){previewCamera.enabled=false;display.texture=Texture2D.blackTexture;return;}
         if(displayMaterial==null){
             var shader=Resources.Load<Shader>("HissatsuPreviewDisplay");
             if(shader==null)throw new InvalidOperationException("Missing HissatsuPreviewDisplay shader");
@@ -209,6 +217,6 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     void OnApplicationFocus(bool value){focused=value;if(value&&playing)BeginAudioPlayback();if(previewCamera!=null)previewCamera.enabled=value&&isActiveAndEnabled&&active!=null;}
     void OnApplicationPause(bool value){OnApplicationFocus(!value);}
     void OnEnable(){if(pendingAuthoredSelection!=null)StartCoroutine(CompleteMotionReturn());}
-    void OnDisable(){StopAudio();infoTranslation?.Cancel();ticket++;categoryTicket++;playing=false;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
+    void OnDisable(){if(clearDialog!=null)clearDialog.SetActive(false);StopAudio();infoTranslation?.Cancel();ticket++;categoryTicket++;playing=false;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
     void OnDestroy(){ClearTelop();audioPlayback?.Dispose();ClearImportedPreviews();if(displayMaterial!=null){if(display!=null)display.material=previousDisplayMaterial;Destroy(displayMaterial);}ticket++;foreach(var entry in cache.Values)entry.Dispose();cache.Clear();stadium?.Dispose();if(previewCamera!=null)previewCamera.targetTexture=null;if(texture!=null){texture.Release();Destroy(texture);}}
 }

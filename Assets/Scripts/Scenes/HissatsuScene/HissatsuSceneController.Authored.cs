@@ -21,7 +21,7 @@ public sealed partial class HissatsuSceneController {
   if(Sequence==null)yield break;value.Validate();var sequence=Sequence;int request=ticket;
   var clip=new HissatsuMotionClip{instanceId=Guid.NewGuid().ToString("N"),motion=value.name,startFrame=0,endFrame=value.lengthFrames,customMotion=true,authoredMotion=value.Copy()};
   playing=false;selectionLoading=true;
-  try{yield return EnsureAuthoredPreview(clip,request);if(request!=ticket||Sequence!=sequence)yield break;sequence.clips.Add(clip);BuildClipRows();SelectClip(sequence.clips.Count-1);progress.interactable=playButton.interactable=true;}
+  try{yield return EnsureAuthoredPreview(clip,request);if(request!=ticket||Sequence!=sequence)yield break;sequence.clips.Add(clip);BuildClipRows();SelectClip(sequence.clips.Count-1);}
   finally{selectionLoading=false;}
  }
  public void OpenNewMotion()=>OpenMotionEditor(null);

@@ -94,6 +94,7 @@ internal static class HissatsuFantasyExporter
         var nativeTracks=new HissatsuNativeTracks();
         var authored=new HissatsuAuthoredExport(root,modNamespace);var authoredEvents=new HashSet<string>(StringComparer.Ordinal);
         string SoundCue(string ev){
+            if(string.IsNullOrEmpty(ev))return null;
             if(soundCues.TryGetValue(ev,out var cached))return cached;
             string path=Path.Combine(DumpDataManager.CommonPath,"event_cfg","snd",ev+"_snd.cfg.bin");
             var cues=File.Exists(path)?CfgTable.Read(File.ReadAllBytes(path),path).Rows
@@ -102,8 +103,9 @@ internal static class HissatsuFantasyExporter
             if(cues.Length>1)throw new InvalidDataException("Multiple source sound tracks require explicit editing: "+ev);
             return soundCues[ev]=cues.FirstOrDefault();
         }
-        foreach(var doc in docs){
-            doc.Validate();
+        foreach(var saved in docs){
+            saved.Validate();
+            var doc=saved.ForExport();
             var source=catalog.Entries.FirstOrDefault(e=>e.Id==doc.sourceSkillId&&e.Resource==doc.sourceResource)
                 ??throw new InvalidDataException("Missing skill template: "+doc.sourceResource);
             if(source.Category<0||source.Category>3)throw new InvalidDataException("Export supports shoot, dribble, defense and keeper techniques; summon events are not technique rows: "+source.Resource);
@@ -150,6 +152,9 @@ internal static class HissatsuFantasyExporter
                     .Where(s=>s.kind==4&&!EffectAudioCatalog.IsCharacterVoice(s.cue))
                     .Select(s=>s.cue).Distinct().OrderBy(c=>c,StringComparer.Ordinal).ToArray();
                 bool editSound=HissatsuAudioExport.Edited(sequence)||!string.IsNullOrWhiteSpace(doc.voiceSource);
+                bool nativeOnly=sequence.clips.All(c=>!c.IsAuthored&&!c.hasEffects&&c.EventFor(native)==skeleton.Name);
+                if(doc.isNew&&!editSound&&!nativeOnly)
+                    editSound=HissatsuAudioExport.HasTechniqueCalls(sequence,native);
                 bool hasAuthored=editSound||sequence.clips.Any(c=>c.IsAuthored||c.hasEffects);string authoredId=null;if(hasAuthored){uint number=Convert.ToUInt32(Token(modNamespace+":"+local+":"+sceneRevision).Substring(0,8),16)%20000+80000;authoredId=skeleton.Name.Split('_')[0]+"_"+number.ToString("D5");if(File.Exists(Path.Combine(DumpDataManager.CommonPath,"event_cfg/evt",authoredId+".cfg.bin"))||!authoredEvents.Add(authoredId))throw new InvalidDataException("Authored event ID collision: "+authoredId);}
                 animations.Append("\n[[event]]\nname = ").Append(Q(local)).Append("\nfrom = ").Append(Q(skeleton.Name)).Append('\n');
                 animations.Append("telop = ").Append(Q(telopId)).Append('\n');
@@ -157,24 +162,38 @@ internal static class HissatsuFantasyExporter
                 if(authoredId!=null)animations.Append("id = ").Append(Q(authoredId)).Append('\n');
                 users=Math.Max(users,seats);
                 animations.Append("seats = ").Append(seats).Append('\n');
-                if(doc.isNew&&!editSound)
-                    HissatsuAudioExport.RemapNativeVoices(animations,inherited,PlaybackCue(doc));
+                if(doc.isNew&&!editSound&&nativeOnly){
+                    var retained=EffectAudioCatalog.Read(skeleton.Name)
+                        .Where(s=>s.kind==4&&sequence.clips.Any(c=>c.startFrame<=s.frame&&s.frame<c.endFrame))
+                        .Select(s=>s.cue);
+                    HissatsuAudioExport.RemapNativeVoices(animations,inherited.Intersect(retained).ToArray(),PlaybackCue(doc));
+                }
                 var assigned=sequence.clips.Select(c=>c.assignedModel).Append(source.AssignedModel).Where(s=>!string.IsNullOrEmpty(s)).Distinct().OrderBy(s=>s,StringComparer.Ordinal).ToArray();
                 if(assigned.Length>0)animations.Append("assigned = [").Append(string.Join(", ",assigned.Select(Q))).Append("]\n");
-                var baseCue=editSound?null:SoundCue(skeleton.Name)??sequence.clips.Select(c=>SoundCue(c.EventFor(native))).FirstOrDefault(c=>c!=null);
+                var baseCue=editSound?null:sequence.clips.Select(c=>SoundCue(c.AudioEventFor(native))).FirstOrDefault(c=>c!=null);
                 if(editSound){
                     if(authoredId==null)throw new InvalidDataException("Edited audio requires a private animation event.");
                     HissatsuAudioExport.AddVoiceFilter(voiceFilters,authoredId,inherited,PlaybackCue(doc));
                     animations.Append("sound = ").Append(Q(HissatsuAudioExport.SourceEvent(authoredId))).Append('\n');
                     yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,PlaybackCue(doc),animations,doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:seats);hasSounds=true;
+                }else if(baseCue==null&&!nativeOnly){
+                    // An omitted cue inherits the template. VRFW rejects silence-only segments.
+                    string cue="cm_"+Token(modNamespace+":"+local)+"_me";
+                    animations.Append("sound_cue = ").Append(Q(cue)).Append('\n');
+                    HissatsuAudioExport.WriteSilence(root,cue,sequence.clips.Sum(c=>(int)Math.Round(c.Duration*60)),sounds);
+                    hasSounds=true;
                 }else if(baseCue!=null){
                     string cue="cm_"+Token(modNamespace+":"+local)+"_me";
                     animations.Append("sound_cue = ").Append(Q(cue)).Append('\n');
                     sounds.Append("\n[[sfx]]\nadd = ").Append(Q(cue)).Append("\nfrom = ").Append(Q(baseCue)).Append("\nbank = \"waza_stream\"\nsegments = [\n");
                     foreach(var clip in sequence.clips){
-                        string sourceCue=SoundCue(clip.EventFor(native));
-                        if(sourceCue==null)sounds.Append("  { silence = ").Append((int)Math.Round(clip.Duration*60)).Append(" },\n");
-                        else sounds.Append("  { cue = ").Append(Q(sourceCue)).Append(", frames = [").Append(clip.startFrame).Append(", ").Append((clip.IsAuthored||clip.hasEffects?clip.startFrame+(int)Math.Round(clip.Duration*60)-1:clip.endFrame-1)).Append("], bank = \"waza_stream\" },\n");
+                        string sourceCue=SoundCue(clip.AudioEventFor(native));
+                        int frames=(int)Math.Round(clip.Duration*60);
+                        int start=clip.AudioStartFrame;
+                        int available=string.IsNullOrEmpty(clip.AudioMotion?.sourceEvent)?frames:Math.Max(0,clip.AudioMotion.sourceEnd-start);
+                        int count=sourceCue==null?0:Math.Min(frames,available);
+                        if(count>0)sounds.Append("  { cue = ").Append(Q(sourceCue)).Append(", frames = [").Append(start).Append(", ").Append(start+count-1).Append("], bank = \"waza_stream\" },\n");
+                        if(count<frames)sounds.Append("  { silence = ").Append(frames-count).Append(" },\n");
                     }
                     sounds.Append("]\n");hasSounds=true;
                 }
@@ -217,7 +236,12 @@ internal static class HissatsuFantasyExporter
             }
             string normal=null,alternate=null;
             yield return Event(source.Event,"normal",value=>normal=value);
-            if(!string.IsNullOrEmpty(source.AlternateEvent))yield return Event(source.AlternateEvent,"alternate",value=>alternate=value);
+            if(!string.IsNullOrEmpty(source.AlternateEvent)){
+                // Never pull the template's failure/block animation into a blank move.
+                if(doc.isNew&&doc.createdBlank&&!doc.sequences.Any(s=>s.eventName==source.AlternateEvent&&s.clips.Count>0))
+                    alternate=normal;
+                else yield return Event(source.AlternateEvent,"alternate",value=>alternate=value);
+            }
             techniques.Append(doc.isNew?"\n[[technique]]\nname = "+Q(key)+"\nbase = "+Q(source.Resource)+"\nmanual = true\n":"\n[[edit]]\ntarget = "+Q(source.Resource)+"\n");
             // Keep the persistent technique name: changing it would orphan owned manuals.
             if(series != null)techniques.Append("series = ").Append(Q(series)).Append("\n");

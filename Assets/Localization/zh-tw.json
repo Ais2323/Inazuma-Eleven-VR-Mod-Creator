@@ -374,9 +374,14 @@
         "ModNamePlaceholder": "請輸入模組名稱"
     },
     "HissatsuScene": {
+        "ClearMove": "清空",
+        "ClearMoveDescription": "清空目前的必殺技並取消選取，之後可按「新增」建立空白招式。",
+        "ClearMoveWarning": "確定要清空目前的必殺技嗎？\n未儲存的變更將會遺失。",
+        "ClearMoveConfirm": "確認清空",
+        "ClearMoveCancel": "取消",
         "SaveDescription": "將招式設定與片段存成 .hissatsumaker，供合併匯出使用。",
         "LoadDescription": "讀取 .hissatsumaker，載入整招必殺技和片段順序。",
-        "AddDescription": "以目前設定建立一招新必殺技，保留片段並清空指定搭檔。原招式會保留。",
+        "AddDescription": "未選招式時，在目前類別建立空白必殺技。已選招式時，複製目前設定和片段，並清空指定搭檔。",
         "ClipAddDescription": "在這招的末尾加入一段動作。可選其他招式的片段、匯入動作檔或建立空白片段。",
         "HissatsuSelectSourceSkillDescription": "選擇來源招式，再從它的動作片段中挑選要加入的部分。",
         "HissatsuNewMotionDescription": "建立空白動作片段，從頭設定人物與攝影機。",

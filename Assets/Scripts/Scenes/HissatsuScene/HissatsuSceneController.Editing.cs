@@ -38,6 +38,7 @@ public sealed partial class HissatsuSceneController
         LocalizationObject.Describe(clipAddButton,"ClipAddDescription");
         if(clipAddButton!=null)clipAddButton.onClick.AddListener(OpenClipPicker);
         InitializeClipPicker();
+        InitializeClear();
         if(addButton!=null)addButton.onClick.AddListener(OnClickAdd);
         if(saveButton!=null)saveButton.onClick.AddListener(OnClickSave);
         if(loadButton!=null)loadButton.onClick.AddListener(OnClickLoad);
@@ -69,8 +70,9 @@ public sealed partial class HissatsuSceneController
         if(skillDescriptionInput!=null){skillDescriptionInput.interactable=value!=null;skillDescriptionInput.SetTextWithoutNotify((value?.description??"").Replace("\\n","\n"));}
         foreach(var button in infoLocales)button.interactable=settings!=null&&button.name!=infoLocale&&settings.info.Any(i=>i.locale==button.name);
         if(skillTargetText!=null)skillTargetText.text=settings==null?"":settings.isNew?LocalizationManager.GetText("HissatsuNewSkill",gameObject.scene.name):settings.sourceResource;
-        if(addButton!=null)addButton.interactable=settings!=null&&!settings.isNew;
+        RefreshAddButton();
         if(saveButton!=null)saveButton.interactable=settings!=null;
+        if(clearButton!=null)clearButton.interactable=settings!=null;
         if(clipAddButton!=null)clipAddButton.interactable=settings!=null;
         if(importMotionButton!=null)importMotionButton.interactable=settings!=null&&Sequence!=null;
         if(loadButton!=null)loadButton.interactable=catalog!=null;
@@ -128,9 +130,22 @@ public sealed partial class HissatsuSceneController
         if(editEffectsButton!=null)editEffectsButton.interactable=selectedClip>=0&&!addingClip;
         for(int i=0;i<clipRows.Count;i++)clipRows[i].transform.Find("GroupButton").GetComponent<Button>().interactable=i!=selectedClip;
     }
+    HissatsuCatalog.Entry BlankTemplate()=>filtered?.Where(e=>e.Gameplay!=null&&e.Category==category&&e.Gameplay.participants==1)
+        .OrderByDescending(e=>category>=2&&!string.IsNullOrEmpty(e.AlternateEvent))
+        .ThenBy(e=>e.Resource,StringComparer.Ordinal).FirstOrDefault();
+    void RefreshAddButton()
+    {
+        if(addButton!=null)addButton.interactable=settings==null?BlankTemplate()!=null:!settings.isNew;
+    }
     public void OnClickAdd()
     {
-        if(settings==null||settings.isNew)return;
+        if(Loading.IsRunning||selectionLoading)return;
+        if(settings==null){
+            var entry=BlankTemplate();
+            if(entry!=null)Loading.Run(()=>LoadSelection(entry,false,++ticket,true));
+            return;
+        }
+        if(settings.isNew)return;
         settings.isNew=true;settings.newKey=Guid.NewGuid().ToString("N");var gameplay=EditableGameplay();if(gameplay!=null){if(!gameplay.hasParticipants)gameplay.participants=selected.Gameplay.participants;gameplay.hasParticipants=true;gameplay.partner1=gameplay.partner2=gameplay.partner3=0;}RefreshInfo();UpdateButtons();
     }
     internal HissatsuMakerDocument CreateDocument()

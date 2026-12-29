@@ -230,6 +230,8 @@ MonoBehaviour:
       m_LigatureGlyphID: 8030
     - m_ComponentGlyphIDs: 4f00000054000000
       m_LigatureGlyphID: 8029
+    - m_ComponentGlyphIDs: 2e00000023000000
+      m_LigatureGlyphID: 8032
     m_GlyphPairAdjustmentRecords:
     - m_FirstAdjustmentRecord:
         m_GlyphIndex: 83

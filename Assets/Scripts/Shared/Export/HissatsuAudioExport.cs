@@ -12,6 +12,20 @@ using G4Composition;
 // Author the private event's entire SND list at framework build time. This is
 // deliberately not a runtime file redirect: menu clones must see the same list.
 internal static class HissatsuAudioExport {
+ // VRFW rejects the entire event if voice_cues names a call absent from its cuts.
+ // GLB cuts do not carry native voice commands. Rebuild their actual calls by frame.
+ internal static bool HasTechniqueCalls(HissatsuClipSequence sequence,string native){
+  return sequence.clips.Any(clip=>{
+   var motion=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
+   int length=(int)Math.Round(clip.Duration*60);
+   if(motion?.audioInitialized==true)
+    return motion.audio.Any(a=>a.enabled&&a.shout&&!a.characterShout&&!EffectAudioCatalog.IsCharacterVoice(a.cue)
+      &&a.events.keys.Any(k=>k.frame>=0&&k.frame<length));
+   int start=clip.AudioStartFrame;
+   return EffectAudioCatalog.Read(clip.AudioEventFor(native)).Any(s=>s.frame>=start&&s.frame<start+length
+     &&s.kind==4&&!EffectAudioCatalog.IsCharacterVoice(s.cue));
+  });
+ }
  // Unedited cuts retain the native timing, including split calls. No audio bake required.
  internal static void RemapNativeVoices(StringBuilder output,string[] cues,string target){
   if(cues.Length==0)return;
@@ -114,7 +128,7 @@ end
   bool authoredShouts=HasAuthoredTechniqueShouts(sequence);
   foreach(var clip in sequence.clips){
    var doc=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
-   if(doc?.audioInitialized!=true)doc=EffectAudioCatalog.NativeTrack(doc,participants,clip.EventFor(baseEvent),clip.startFrame,clip.startFrame+(int)Math.Round(clip.Duration*60),clip.sourceResource);
+   if(doc?.audioInitialized!=true)doc=EffectAudioCatalog.NativeTrack(doc,participants,clip.AudioEventFor(sequence.eventName??baseEvent),clip.startFrame,clip.startFrame+(int)Math.Round(clip.Duration*60),clip.sourceResource);
    foreach(var layer in doc.audio.Where(a=>a.enabled))foreach(var key in layer.events.keys.Where(k=>k.frame>=0&&k.frame<clip.Duration*60)){
     if(authoredShouts&&!doc.audioEdited&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
     if(layer.shout){string cue=EffectAudioCatalog.VoiceCue(layer,doc,techniqueCue);if(!string.IsNullOrEmpty(cue)){foreach(int seat in EffectAudioCatalog.Speakers(layer,doc))voices.Add(((int)Math.Round(start*60)+key.frame,seat,cue));}}
@@ -159,6 +173,23 @@ end
   string Value(object value)=>value==null?Q(""):value is string text?Q(text):value is float||value is double?Convert.ToDouble(value).ToString("0.0########",CultureInfo.InvariantCulture):Convert.ToInt64(value).ToString(CultureInfo.InvariantCulture);
   foreach(var command in commands.OrderBy(c=>c.frame))scripts.Append("  [").Append(command.frame).Append(", ").Append(Q(command.command)).Append(command.args.Length==0?"":", "+string.Join(", ",command.args.Select(Value))).Append("],\n");scripts.Append("]\n");
  }
+ internal static void WriteSilence(string root,string cue,int frames,StringBuilder declarations){
+  string relative="assets/audio/"+cue+".wav";
+  string path=Path.Combine(root,relative);
+  Directory.CreateDirectory(Path.GetDirectoryName(path));
+  int bytes=checked(frames*800*4); // 48 kHz, 60 fps, stereo PCM16
+  using(var file=File.Create(path)){
+   using var writer=new BinaryWriter(file);
+   WriteWaveHeader(writer,bytes);
+   file.SetLength(44L+bytes);
+  }
+  declarations.Append("\n[[sfx]]\nadd = ").Append(Q(cue)).Append("\nbank = \"waza_stream\"\nfile = ").Append(Q(relative)).Append('\n');
+ }
+ static void WriteWaveHeader(BinaryWriter writer,int bytes){
+  writer.Write(Encoding.ASCII.GetBytes("RIFF"));writer.Write(checked(36+bytes));writer.Write(Encoding.ASCII.GetBytes("WAVEfmt "));
+  writer.Write(16);writer.Write((short)1);writer.Write((short)2);writer.Write(48000);writer.Write(48000*4);
+  writer.Write((short)4);writer.Write((short)16);writer.Write(Encoding.ASCII.GetBytes("data"));writer.Write(bytes);
+ }
  static byte[] Mix(List<Job> jobs,float duration){
   const int rate=48000,channels=2;int frames=Math.Max(1,(int)Math.Ceiling(duration*rate));var mix=new float[checked(frames*channels)];
   var cache=new Dictionary<string,VoicePreviewAudio.Result>();
@@ -166,6 +197,6 @@ end
    var range=EffectAudioSamples.Range(job.layer,audio);int target=(int)Math.Round(job.time*rate);int count=Math.Min(frames-target,Math.Min((int)(job.limit*rate),(int)Math.Ceiling((range.end-range.start)*(double)rate/audio.SampleRate)));
    for(int f=0;f<count;f++){double source=range.start+f*(double)audio.SampleRate/rate;int a=Math.Min((int)source,range.end-1),b=Math.Min(a+1,range.end-1);float fraction=(float)(source-a);for(int c=0;c<channels;c++){int channel=Math.Min(c,audio.Channels-1);float sample=audio.Samples[a*audio.Channels+channel]*(1-fraction)+audio.Samples[b*audio.Channels+channel]*fraction;mix[(target+f)*channels+c]+=sample*job.layer.volume;}}
   }
-  using var output=new MemoryStream();using var writer=new BinaryWriter(output);int bytes=checked(mix.Length*2);writer.Write(Encoding.ASCII.GetBytes("RIFF"));writer.Write(36+bytes);writer.Write(Encoding.ASCII.GetBytes("WAVEfmt "));writer.Write(16);writer.Write((short)1);writer.Write((short)channels);writer.Write(rate);writer.Write(rate*channels*2);writer.Write((short)(channels*2));writer.Write((short)16);writer.Write(Encoding.ASCII.GetBytes("data"));writer.Write(bytes);foreach(float sample in mix)writer.Write((short)Math.Round(Math.Max(-1,Math.Min(1,sample))*32767));return output.ToArray();
+  using var output=new MemoryStream();using var writer=new BinaryWriter(output);WriteWaveHeader(writer,checked(mix.Length*2));foreach(float sample in mix)writer.Write((short)Math.Round(Math.Max(-1,Math.Min(1,sample))*32767));return output.ToArray();
  }
 }

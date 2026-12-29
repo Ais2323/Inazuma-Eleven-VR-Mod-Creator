@@ -17,7 +17,7 @@ public sealed partial class HissatsuSceneController {
   bool authoredShouts=HissatsuAudioExport.HasAuthoredTechniqueShouts(sequence);
   float start=0;foreach(var clip in sequence.clips){
    var doc=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
-   if(doc==null||!doc.audioInitialized)doc=NativeAudio(clip.EventFor(active.Event.Name),clip.startFrame,clip.startFrame+Mathf.RoundToInt(clip.Duration*60),selected?.Resource,doc);
+   if(doc==null||!doc.audioInitialized)doc=NativeAudio(clip.AudioEventFor(active.Event.Name),clip.startFrame,clip.startFrame+Mathf.RoundToInt(clip.Duration*60),selected?.Resource,doc);
    yield return new EffectAudioPlayback.Span(doc,start,clip.Duration,HissatsuFantasyExporter.PlaybackCue(settings)??selected?.Resource,!authoredShouts||doc.audioEdited);start+=clip.Duration;
   }
  }
