@@ -6,7 +6,9 @@ using UnityEngine.UI;
 public partial class CharacterVoiceController
 {
     GameObject voicePartPanel;
-    static string VoicePartLabel(int part) => LocalizationManager.GetText(part == 1 ? "VoiceTakeUpper" : part == 2 ? "VoiceTakeLower" : "VoiceTakeFull");
+    static string VoicePartLabel(int part) => LocalizationManager.GetText(part switch {
+        1 => "VoiceTakeUpper", 2 => "VoiceTakeLower", 3 => "VoiceTakeThird", _ => "VoiceTakeFull"
+    });
     void CloseVoicePartPanel()
     {
         if (voicePartPanel == null) return;
@@ -49,7 +51,7 @@ public partial class CharacterVoiceController
             var file = saved.files[i]; var label = Label(file.fileName, content); VoicePartRect(label.rectTransform, 0, .58f, i * 42, 36);
             var dropdown = Instantiate(manager.infoPage.techniqueDropdown, content, false); VoicePartLocalizers(dropdown.gameObject);
             dropdown.name = "VoicePart"; dropdown.onValueChanged = new Dropdown.DropdownEvent(); dropdown.ClearOptions();
-            dropdown.AddOptions(new List<string> { VoicePartLabel(0), VoicePartLabel(1), VoicePartLabel(2) });
+            dropdown.AddOptions(new List<string> { VoicePartLabel(0), VoicePartLabel(1), VoicePartLabel(2), VoicePartLabel(3) });
             dropdown.SetValueWithoutNotify(file.techniquePart); dropdown.RefreshShownValue();
             dropdown.onValueChanged.AddListener(value => {
                 if (row.removed || manager == null || !ReferenceEquals(data, nowCharacterData) || !data.voiceOverrides.Contains(saved)) { CloseVoicePartPanel(); return; }

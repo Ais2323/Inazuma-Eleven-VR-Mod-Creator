@@ -35,10 +35,12 @@ internal static class HissatsuAudioExport {
 
  // VRFW appends 'voices' to the cloned SND list. Remove only inherited technique
  // calls from private events. The requested calls already use PlaybackCue.
- internal static void AddVoiceFilter(List<string> filters,string eventId,string[] cues,string target){
+ static void AddVoiceFilter(List<string> filters,string eventId,string[] cues,string target,List<string> rules){
   var remove=cues.Where(cue=>EffectAudioCatalog.VoiceBase(cue)!=target).ToArray();
-  if(remove.Length==0)return;
-  filters.Add("["+Q(eventId)+"]={"+string.Join(",",remove.Select(c=>"["+Q(c)+"]=true"))+"}");
+  if(remove.Length==0&&rules==null)return;
+  var fields=remove.Select(c=>"["+Q(c)+"]=true").ToList();
+  if(rules!=null)fields.Add("rules={"+string.Join(",",rules)+"}");
+  filters.Add("["+Q(eventId)+"]={"+string.Join(",",fields)+"}");
  }
  internal const string VoiceFilter=@"
 local info,warn=VRFW.logger('hissatsumaker_voices')
@@ -54,6 +56,32 @@ local function filter(b,drop)
   local rows,pool=u32(b,0),u32(b,4)
   assert(pool+u32(b,8)<=#b and u32(b,16)==0xee85f6ad and rows==1+2*u32(b,24),'unexpected SND header')
   local pos,kept=28,{}
+  local extra,offsets,added={}, {},0
+  local size=u32(b,8)
+  local function readstr(cell)
+    local off=u32(b,cell)
+    if off>=size then return '' end
+    local last=b:find(string.char(0),pool+off+1,true)
+    assert(last and last<=pool+size,'invalid SND string')
+    return b:sub(pool+off+1,last-1)
+  end
+  local function flagOffset(flag)
+    if offsets[flag] then return offsets[flag] end
+    local text=flag..string.char(0)
+    local offset=size+added
+    extra[#extra+1]=text
+    offsets[flag]=offset
+    added=added+#text
+    return offset
+  end
+  -- Only the private event has this plan. Match both prepare and play by
+  -- cue, seat and time so different branches can share a frame.
+  local index,ordered={},{}
+  for _,rule in ipairs(drop.rules or {}) do
+    local key=rule[1]..':'..rule[2]
+    index[key]=index[key] or {}
+    table.insert(index[key],rule)
+  end
   local function row(hash)
     assert(pos+5<=pool and u32(b,pos)==hash,'unexpected SND row')
     local n=b:byte(pos+5)
@@ -67,23 +95,65 @@ local function filter(b,drop)
     local h,n=row(0x724243f8)
     assert(n>=2,'invalid command')
     local code=u32(b,h+4)
+    local argStart=pos
     local args,count=row(0x2f2a5b39)
-    local skip=false
+    local skip,replacement=false,nil
+    local at=u32(b,h)
     if (code==0xba67e844 or code==0x3946657c) and count>=3 and u32(b,args+4)==4 then
-      local offset=u32(b,args+8)
-      if offset<u32(b,8) then
-        local at=pool+offset+1
-        local last=b:find(string.char(0),at,true)
-        if last then skip=drop[b:sub(at,last-1)] end
+      local cue=readstr(args+8)
+      skip=drop[cue]
+      if drop.rules then
+        local prep=code==0xba67e844
+        local short=count==(prep and 8 or 13)
+        assert(short or count==(prep and 11 or 16),'unknown voice layout')
+        local seat=readstr(args+(prep and 16 or 28)):match('_s(%d%d)_')
+        local key=cue..':'..tostring(tonumber(seat))
+        local handle=readstr(args)
+        skip=true
+        for _,rule in ipairs(index[key] or {}) do
+          -- VRFW can pick a different preparation delay for common shouts.
+          -- Bind the pair by its handle, then restore the requested play frame.
+          if (prep and rule[3]==at) or (not prep and rule[7]==handle and rule[4]>=0) then
+            local prefix=b:sub(first+1,pos-8)
+            if short then
+              -- Older templates omit the last three arguments. The extended
+              -- header fits in the same aligned space in both row layouts.
+              local types=prep and string.char(11,68,20,17) or string.char(16,132,25,85,68,255,255,255)
+              prefix=b:sub(first+1,argStart+4)..types..b:sub(args+1,pos)..le(0)
+            end
+            replacement=prefix..le(flagOffset(rule[5]))..le(rule[6])
+            if prep then
+              rule[3],rule[7]=-1,handle
+            else
+              at,rule[4]=rule[4],-1
+              replacement=replacement:sub(1,h-first)..le(at)..replacement:sub(h-first+5)
+            end
+            skip=false
+            break
+          end
+        end
       end
     end
-    if not skip then kept[#kept+1]=b:sub(first+1,pos) end
+    if not skip then
+      kept[#kept+1]=replacement or b:sub(first+1,pos)
+      if drop.rules then ordered[#kept]={at,i,kept[#kept]} end
+    end
   end
-  if #kept*2+1==rows then return b end
+  for _,rule in ipairs(drop.rules or {}) do
+    assert(rule[3]==-1 and rule[4]==-1,'unmatched voice command '..rule[1])
+  end
+  if #kept*2+1==rows and added==0 then return b end
   assert(pool-pos<16,'unexpected SND layout')
+  if drop.rules then
+    table.sort(ordered,function(a,b) return a[1]<b[1] or (a[1]==b[1] and a[2]<b[2]) end)
+    for i,row in ipairs(ordered) do kept[i]=row[3] end
+  end
   local data=table.concat(kept)
   local pad=string.rep(string.char(255),(-(28+#data))%16)
-  return le(1+#kept*2)..le(28+#data+#pad)..b:sub(9,24)..le(#kept)..data..pad..b:sub(pool+1)
+  local strings=b:sub(pool+1,pool+size)..table.concat(extra)
+  local tail=math.ceil((pool+size)/16)*16
+  return le(1+#kept*2)..le(28+#data+#pad)..le(#strings)..b:sub(13,24)..le(#kept)..data..pad..
+    strings..string.rep(string.char(0),(-#strings)%16)..b:sub(tail+1)
 end
 local function install(name,drop)
   local path='data/common/event_cfg/snd/'..name..'_snd.cfg.bin'
@@ -108,7 +178,9 @@ end
  });
  internal static bool HasAuthoredTechniqueShouts(HissatsuClipSequence sequence)=>sequence.clips.Any(c=>{
   var doc=c.hasEffects?c.effects.motion:c.IsAuthored?c.authoredMotion:null;
-  return doc?.audioInitialized==true&&doc.audioEdited&&doc.audio?.Any(a=>a!=null&&a.shout&&!a.characterShout&&!EffectAudioCatalog.IsCharacterVoice(a.cue))==true;
+  // Conditional markers are local to a cut. Editing the opening line must
+  // not suppress a partner's response in another cut.
+  return doc?.audioInitialized==true&&doc.audioEdited&&doc.audio?.Any(a=>a!=null&&a.shout&&a.voiceBranch==VoiceBranch.Always&&!a.characterShout&&!EffectAudioCatalog.IsCharacterVoice(a.cue))==true;
  });
  static string Q(string s)=>"\""+(s??"").Replace("\\","\\\\").Replace("\"","\\\"")+"\"";
  internal static int VoiceLead(string baseEvent){
@@ -123,20 +195,50 @@ end
   var entries=voices.Distinct().OrderBy(v=>v.frame).ToArray();if(entries.Length==0)return;int lead=VoiceLead(baseEvent);output.Append("voices = [\n");
   foreach(var voice in entries)output.Append("  { cue = ").Append(Q(voice.cue)).Append(", seat = ").Append(Q("s"+voice.seat.ToString("D2"))).Append(", frame = ").Append(Math.Max(0,voice.frame-lead)).Append(" },\n");output.Append("]\n");
  }
- internal static IEnumerator Build(string root,string token,string eventId,string baseEvent,HissatsuClipSequence sequence,StringBuilder declarations,StringBuilder scripts,string techniqueCue=null,StringBuilder voiceOutput=null,int participants=1){
+ internal static IEnumerator Build(string root,string token,string eventId,string baseEvent,HissatsuClipSequence sequence,StringBuilder declarations,StringBuilder scripts,string techniqueCue,StringBuilder voiceOutput,int participants,List<string> filters,string[] inherited){
   var jobs=new List<Job>();var voices=new List<(int frame,int seat,string cue)>();float start=0;
+  var branches=new Dictionary<(int frame,int seat,string cue),(string flag,int value)>();
+  bool conditional=EffectAudioCatalog.Read(baseEvent).Any(s=>s.branch!=VoiceBranch.Always);
   bool authoredShouts=HasAuthoredTechniqueShouts(sequence);
+  var roster=EffectAudioCatalog.Roster(sequence,participants);
   foreach(var clip in sequence.clips){
    var doc=clip.hasEffects?clip.effects.motion:clip.IsAuthored?clip.authoredMotion:null;
    if(doc?.audioInitialized!=true)doc=EffectAudioCatalog.NativeTrack(doc,participants,clip.AudioEventFor(sequence.eventName??baseEvent),clip.startFrame,clip.startFrame+(int)Math.Round(clip.Duration*60),clip.sourceResource);
-   foreach(var layer in doc.audio.Where(a=>a.enabled))foreach(var key in layer.events.keys.Where(k=>k.frame>=0&&k.frame<clip.Duration*60)){
+   else EffectAudioCatalog.RestoreConditions(doc);
+   EffectAudioCatalog.BindCast(doc,roster);
+   conditional|=doc.audio.Any(a=>a.voiceBranch!=VoiceBranch.Always);
+   int frames=(int)Math.Round(clip.Duration*60);
+   foreach(var layer in doc.audio.Where(a=>a.enabled))foreach(var key in layer.events.keys.Where(k=>k.frame>=0&&k.frame<frames)){
     if(authoredShouts&&!doc.audioEdited&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
-    if(layer.shout){string cue=EffectAudioCatalog.VoiceCue(layer,doc,techniqueCue);if(!string.IsNullOrEmpty(cue)){foreach(int seat in EffectAudioCatalog.Speakers(layer,doc))voices.Add(((int)Math.Round(start*60)+key.frame,seat,cue));}}
+    if(layer.shout){
+     string cue=EffectAudioCatalog.VoiceCue(layer,doc,techniqueCue);
+     if(string.IsNullOrEmpty(cue))continue;
+     foreach(int seat in EffectAudioCatalog.Speakers(layer,doc)){
+      var item=((int)Math.Round(start*60)+key.frame,seat,cue);
+      var rule=(layer.voiceBranch==VoiceBranch.Always?"NONE":layer.voiceFlag,layer.voiceBranch==VoiceBranch.Full?1:0);
+      if(branches.TryGetValue(item,out var existing)&&existing!=rule){
+       if(existing.flag!=rule.Item1&&existing.flag!="NONE"&&rule.Item1!="NONE")
+        throw new InvalidDataException("Conflicting voice conditions: "+cue+" at frame "+item.Item1);
+       rule=("NONE",0);
+      }
+      branches[item]=rule;voices.Add(item);
+     }
+    }
     else jobs.Add(new Job{layer=layer,bank=EffectAudioCatalog.BankPath(layer.bank),cue=layer.cue,time=start+key.frame/60f,limit=clip.Duration-key.frame/60f});
    }start+=clip.Duration;
   }
   if(start>600)throw new InvalidDataException("Edited audio sequence exceeds ten minutes.");
   if(voiceOutput!=null)WriteVoices(voiceOutput,voices,baseEvent);
+  List<string> rules=null;
+  if(conditional){
+   rules=new List<string>();
+   int lead=voices.Count==0?0:VoiceLead(baseEvent);
+   foreach(var pair in branches){
+    int prepare=Math.Max(0,pair.Key.frame-lead);
+    rules.Add("{"+Q(pair.Key.cue)+","+pair.Key.seat+","+prepare+","+pair.Key.frame+","+Q(pair.Value.flag)+","+pair.Value.value+"}");
+   }
+  }
+  AddVoiceFilter(filters,eventId,inherited,techniqueCue,rules);
   string cueName="cm_"+token+"_audio",relative="assets/audio/"+token+".wav";float duration=start;
   var task=Task.Run(()=>Mix(jobs,duration));while(!task.IsCompleted)yield return null;if(task.IsFaulted)throw task.Exception.GetBaseException();
   string path=Path.Combine(root,relative);Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllBytes(path,task.Result);

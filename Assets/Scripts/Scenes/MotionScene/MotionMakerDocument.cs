@@ -40,6 +40,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper }
  public bool audioInitialized,audioEdited;public List<EffectAudioLayer> audio=new();
  public bool skipLegacyDonorGrunts;
  public string audioTechnique;
+ [NonSerialized] internal MotionObject[] voiceCast,boundVoiceRoster;
  public List<MotionTimeEdit> timeEdits=new();
  internal float SourceFrame(float frame)=>sourceStart+Mathf.Clamp(MotionTimeEdit.OriginalFrame(timeEdits,frame),0,Mathf.Max(0,sourceEnd-sourceStart-1));
  public string sourceEvent,sourceMotion,assignedModel,assignedPath,sourceResource;public uint sourceSkillId;public int sourceStart,sourceEnd;public bool neutralIncomingBall;

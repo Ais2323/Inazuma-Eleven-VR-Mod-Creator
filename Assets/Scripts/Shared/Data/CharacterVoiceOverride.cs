@@ -20,22 +20,24 @@ public sealed class CharacterVoiceOverride
 public sealed class CharacterVoiceFile
 {
     public string fileName, hcaBase64;
-    public int techniquePart; // 0 complete/random take, 1 upper, 2 lower
+    public int techniquePart; // 0 complete/random take, 1..3 map to _sp_0.._sp_2
 }
 
 public static class CharacterVoiceParts
 {
+    public const int LastPart = 3;
     public static int CuePart(string cue) => cue?.EndsWith("_sp_0", StringComparison.Ordinal) == true ? 1 :
-        cue?.EndsWith("_sp_1", StringComparison.Ordinal) == true ? 2 : 0;
+        cue?.EndsWith("_sp_1", StringComparison.Ordinal) == true ? 2 :
+        cue?.EndsWith("_sp_2", StringComparison.Ordinal) == true ? 3 : 0;
     public static List<CharacterVoiceOverride> ForBank(IEnumerable<CharacterVoiceOverride> settings)
     {
         var result = new List<CharacterVoiceOverride>();
         foreach (var edit in settings ?? Array.Empty<CharacterVoiceOverride>()) {
-            if (edit.files?.Any(f => f.techniquePart < 0 || f.techniquePart > 2) == true)
+            if (edit.files?.Any(f => f.techniquePart < 0 || f.techniquePart > LastPart) == true)
                 throw new System.IO.InvalidDataException("Invalid character voice part: " + edit.category);
             if (edit.muted || edit.files?.Any(f => f.techniquePart > 0) != true) { result.Add(edit); continue; }
             if (edit.category?.StartsWith("cue:", StringComparison.Ordinal) != true)
-                throw new System.IO.InvalidDataException("Only technique voices can have upper/lower parts.");
+                throw new System.IO.InvalidDataException("Only technique voices can have multiple parts.");
             foreach (var group in edit.files.GroupBy(f => f.techniquePart).OrderBy(g => g.Key))
                 result.Add(new CharacterVoiceOverride {
                     category = edit.category + (group.Key == 0 ? "" : "_sp_" + (group.Key - 1)),
@@ -91,7 +93,7 @@ public static class NormalVoiceCategories
             case "wmt": return new[] { "wmt" };
             default:
                 if (category != null && category.StartsWith("cue:", StringComparison.Ordinal) &&
-                    Regex.IsMatch(category.Substring(4), @"^(wh[sodk]\d{5}|[ka]\d{6}_inc|skill_[0-9a-f]{24})(?:_sp_[01])?$")) return new[] { category.Substring(4) };
+                    Regex.IsMatch(category.Substring(4), @"^(wh[sodk]\d{5}|[ka]\d{6}_inc|skill_[0-9a-f]{24})(?:_sp_[0-2])?$")) return new[] { category.Substring(4) };
                 throw new ArgumentException("Unknown voice category: " + category);
         }
     }

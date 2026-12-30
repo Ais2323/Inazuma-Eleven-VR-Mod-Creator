@@ -44,6 +44,7 @@ internal sealed class EffectAudioPlayback:IDisposable {
  internal IEnumerator Prepare(IEnumerable<Span> spans,Func<bool> cancelled){
   foreach(var span in spans)foreach(var layer in span.doc.audio.Where(a=>a.enabled)){
    if(!span.includeTechniqueShouts&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
+   if(!TechniqueVoiceConditions.Allows(layer,span.doc))continue;
    var speakers=layer.shout?EffectAudioCatalog.Speakers(layer,span.doc):new[]{-1};
    foreach(int seat in speakers){
     if(cancelled())yield break;string bank=null,cue=layer.shout?EffectAudioCatalog.VoiceCue(layer,span.doc,span.technique):layer.cue;
@@ -64,6 +65,7 @@ internal sealed class EffectAudioPlayback:IDisposable {
   foreach(var span in timeline){if(span.doc==null)continue;foreach(var layer in span.doc.audio??new List<EffectAudioLayer>()){
    if(!layer.enabled||!span.includeTechniqueShouts&&layer.shout&&!layer.characterShout&&!EffectAudioCatalog.IsCharacterVoice(layer.cue))continue;
    foreach(var key in Due(layer.events,(from-span.start)*60,(seconds-span.start)*60)){float at=span.start+key.frame/60f;if(key.frame>span.doc.lengthFrames||key.frame/60f>=span.duration)continue;
+    if(!TechniqueVoiceConditions.Allows(layer,span.doc))continue;
     if(layer.shout&&!layer.characterShout){
      foreach(int seat in EffectAudioCatalog.Speakers(layer,span.doc))
       if(heard.Add((Mathf.RoundToInt(at*60),seat,EffectAudioCatalog.VoiceCue(layer,span.doc,span.technique))))

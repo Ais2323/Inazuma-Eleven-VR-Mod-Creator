@@ -173,9 +173,8 @@ internal static class HissatsuFantasyExporter
                 var baseCue=editSound?null:sequence.clips.Select(c=>SoundCue(c.AudioEventFor(native))).FirstOrDefault(c=>c!=null);
                 if(editSound){
                     if(authoredId==null)throw new InvalidDataException("Edited audio requires a private animation event.");
-                    HissatsuAudioExport.AddVoiceFilter(voiceFilters,authoredId,inherited,PlaybackCue(doc));
                     animations.Append("sound = ").Append(Q(HissatsuAudioExport.SourceEvent(authoredId))).Append('\n');
-                    yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,PlaybackCue(doc),animations,doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:seats);hasSounds=true;
+                    yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,PlaybackCue(doc),animations,doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:seats,voiceFilters,inherited);hasSounds=true;
                 }else if(baseCue==null&&!nativeOnly){
                     // An omitted cue inherits the template. VRFW rejects silence-only segments.
                     string cue="cm_"+Token(modNamespace+":"+local)+"_me";

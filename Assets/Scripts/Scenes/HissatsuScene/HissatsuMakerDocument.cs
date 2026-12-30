@@ -71,6 +71,9 @@ public sealed class HissatsuMakerDocument
         if(doc==null)throw new InvalidDataException("Empty HissatsuMaker document.");
         doc.Validate();
         doc.UpgradeLegacyAudio();
+        if(!string.IsNullOrEmpty(DumpDataManager.CommonPath))
+            foreach(var clip in doc.sequences.SelectMany(s=>s.clips))
+                EffectAudioCatalog.RestoreConditions(clip.AudioMotion);
         doc.Upgrade();
         return doc;
     }

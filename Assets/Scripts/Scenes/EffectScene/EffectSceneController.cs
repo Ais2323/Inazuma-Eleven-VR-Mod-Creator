@@ -39,7 +39,7 @@ public sealed partial class EffectSceneController:BaseUIController {
  }
  internal void New(){var motion=BaseMotion(editor.Document);editor.LoadEffects(EffectMakerDocument.WithMotion(motion));file=null;}
  internal static MotionMakerDocument BaseMotion(MotionMakerDocument doc){var d=doc.Copy();d.objects.RemoveAll(o=>o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio);d.effects.Clear();d.audio.Clear();d.audioInitialized=d.audioEdited=false;d.effectWorkspace=false;return d;}
- internal void Return(){EffectEditorSession.Apply=null;EffectEditorSession.TechniqueCue=null;ScenePageCache.Open(EffectEditorSession.ReturnScene??"HissatsuScene");}
+ internal void Return(){EffectEditorSession.Apply=null;EffectEditorSession.TechniqueCue=null;EffectEditorSession.VoiceRoster=null;ScenePageCache.Open(EffectEditorSession.ReturnScene??"HissatsuScene");}
  internal void Save(bool apply){var path=StandaloneFileBrowser.SaveFilePanel(T("EffectSave"),string.IsNullOrEmpty(file)?"":Path.GetDirectoryName(file),Path.GetFileNameWithoutExtension(file??"Effects"),"effectmaker");if(string.IsNullOrWhiteSpace(path))return;
   Loading.Perform(()=>{if(!path.EndsWith(".effectmaker",StringComparison.OrdinalIgnoreCase))path+=".effectmaker";var d=new EffectMakerDocument{motion=editor.Document.Copy()};d.Write(path);file=path;editor.MarkEffectsSaved();AppLog.Result(T("EffectSaved")+" "+path);if(apply){EffectEditorSession.Apply?.Invoke(d);Return();}},"LoadingSave");
  }
@@ -82,4 +82,4 @@ public sealed partial class EffectSceneController:BaseUIController {
  void OnDisable(){audition?.Stop();CloseColors();CloseAssetPreview();discoveryTicket++;if(assembliesPanel!=null)assembliesPanel.SetActive(false);if(addPanel!=null)addPanel.SetActive(false);if(skillPicker!=null)skillPicker.Close();}
  internal void DisposeUi(){audition?.Dispose();DisposeAssetBrowser();if(skillPicker!=null)skillPicker.Close();}
 }
-internal static class EffectEditorSession {internal static EffectMakerDocument Pending;internal static HissatsuMotionClip Source;internal static Action<EffectMakerDocument> Apply;internal static string ReturnScene,TechniqueCue;}
+internal static class EffectEditorSession {internal static EffectMakerDocument Pending;internal static HissatsuMotionClip Source;internal static Action<EffectMakerDocument> Apply;internal static string ReturnScene,TechniqueCue;internal static MotionObject[] VoiceRoster;}
