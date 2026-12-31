@@ -7,7 +7,7 @@ using UnityEngine;
 
 // Runtime FBX 7.4 writer. The data is captured from the current outfit, including
 // its evaluated bind pose, rather than exporting the preview as rigid geometry.
-internal static class BinaryFbxExporter
+internal static partial class BinaryFbxExporter
 {
     internal const string ArmatureName = "CharMakerUniformExport";
 
@@ -20,6 +20,8 @@ internal static class BinaryFbxExporter
         internal int[] Parents;
         internal Matrix4x4[] Bind;
         internal string Armature;
+        internal MotionObject Actor;
+        internal int LastFrame;
         internal readonly List<Geometry> Meshes = new();
         internal readonly List<Surface> Materials = new();
     }
@@ -61,7 +63,7 @@ internal static class BinaryFbxExporter
 
     internal static byte[] Encode(Scene scene, IReadOnlyDictionary<string, byte[]> textures = null)
     {
-        if (scene.Meshes.Count == 0) throw new InvalidDataException("No visible outfit meshes to export.");
+        if (scene.Actor == null && scene.Meshes.Count == 0) throw new InvalidDataException("No visible outfit meshes to export.");
         var header = new Node("FBXHeaderExtension");
         header.Add("FBXHeaderVersion", 1003);
         header.Add("FBXVersion", 7400);
@@ -230,15 +232,26 @@ internal static class BinaryFbxExporter
             PoseNode(pose, root, Matrix4x4.identity); PoseNode(pose, modelId, Matrix4x4.identity);
             for (int i = 0; i < boneIds.Length; i++) PoseNode(pose, boneIds[i], bind[i]);
         }
+        if (scene.Actor != null) AddAnimation(scene, global, objects, connections, root, boneIds, ref nextId);
         var documents = new Node("Documents"); documents.Add("Count", 1);
         var document = documents.Add("Document", nextId++, "Scene", "Scene"); document.Add("RootNode", 0L);
+        var takes = new Node("Takes");
+        if (scene.Actor != null) {
+            long stop = scene.LastFrame * MotionTick;
+            Property(document.Add("Properties70"), "ActiveAnimStackName", "KString", "Motion");
+            takes.Add("Current", "Motion");
+            var take = takes.Add("Take", "Motion");
+            take.Add("FileName", "Motion.tak");
+            take.Add("LocalTime", 0L, stop);
+            take.Add("ReferenceTime", 0L, stop);
+        }
         var definitions = new Node("Definitions"); definitions.Add("Version", 100);
         definitions.Add("Count", objects.Children.Count);
         foreach (var group in objects.Children.GroupBy(n => n.Name)) definitions.Add("ObjectType", group.Key).Add("Count", group.Count());
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8, true);
         writer.Write(Encoding.ASCII.GetBytes("Kaydara FBX Binary  \0\x1a\0")); writer.Write(7400);
-        foreach (var node in new[] { header, fileId, creationTime, settings, documents, new Node("References"), definitions, objects, connections, new Node("Takes") }) WriteNode(writer, node);
+        foreach (var node in new[] { header, fileId, creationTime, settings, documents, new Node("References"), definitions, objects, connections, takes }) WriteNode(writer, node);
         writer.Write(new byte[13]);
         writer.Write(new byte[] { 0xfa, 0xbc, 0xab, 0x09, 0xd0, 0xc8, 0xd4, 0x66, 0xb1, 0x76, 0xfb, 0x83, 0x1c, 0xf7, 0x26, 0x7e });
         writer.Write(0); writer.Write(new byte[16 - stream.Position % 16]); writer.Write(7400); writer.Write(new byte[120]);
@@ -284,7 +297,7 @@ internal static class BinaryFbxExporter
 
     static void Property(Node parent, string name, string type, params object[] values)
     {
-        string label = type == "double" ? "Number" : type == "int" ? "Integer" : "";
+        string label = type == "double" ? "Number" : type == "int" ? "Integer" : type == "KTime" ? "Time" : "";
         string flags = type.StartsWith("Lcl ", StringComparison.Ordinal) ? "A" : "";
         parent.Children.Add(new Node("P", new object[] { name, type, label, flags }.Concat(values).ToArray()));
     }
@@ -298,7 +311,7 @@ internal static class BinaryFbxExporter
         foreach (object property in node.Properties) WriteProperty(writer, property);
         uint propertyLength = checked((uint)(writer.BaseStream.Position - propertiesStart));
         foreach (var child in node.Children) WriteNode(writer, child);
-        if (node.Children.Count > 0 || node.Properties.Length == 0) writer.Write(new byte[13]);
+        if (node.Children.Count > 0 || node.Properties.Length == 0 || node.Name == "AnimationLayer") writer.Write(new byte[13]);
         long end = writer.BaseStream.Position;
         writer.BaseStream.Position = start; writer.Write(checked((uint)end)); writer.BaseStream.Position = start + 8; writer.Write(propertyLength);
         writer.BaseStream.Position = end;
@@ -307,6 +320,12 @@ internal static class BinaryFbxExporter
     static void WriteProperty(BinaryWriter writer, object value)
     {
         switch (value) {
+            case long[] times:
+                writer.Write((byte)'l'); writer.Write(times.Length); writer.Write(0); writer.Write(checked(times.Length * 8));
+                foreach (long time in times) writer.Write(time); break;
+            case float[] values:
+                writer.Write((byte)'f'); writer.Write(values.Length); writer.Write(0); writer.Write(checked(values.Length * 4));
+                foreach (float f in values) writer.Write(f); break;
             case int number: writer.Write((byte)'I'); writer.Write(number); break;
             case long number: writer.Write((byte)'L'); writer.Write(number); break;
             case double number: writer.Write((byte)'D'); writer.Write(number); break;

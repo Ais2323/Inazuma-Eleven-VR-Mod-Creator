@@ -6,6 +6,7 @@ using G4Composition;
 using UnityEngine;
 
 [Serializable] public sealed class MotionBodyPose {
+    internal MotionBodyPose ShallowCopy()=>(MotionBodyPose)MemberwiseClone();
  public int family;
  public List<MotionBone> bones=new();public List<MotionTrack> tracks=new();
  public MotionTrack faceExpressions=new(),mouthExpressions=new();

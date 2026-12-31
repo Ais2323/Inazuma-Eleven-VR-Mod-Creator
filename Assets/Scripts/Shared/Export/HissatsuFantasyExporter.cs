@@ -181,7 +181,7 @@ internal static class HissatsuFantasyExporter
             // Runtime file redirects may survive a restart. A changed authored
             // scene gets a new event resource identity; technique/manual IDs stay
             // stable, so an old served animation cannot mask its replacement.
-            string sceneRevision=Token("native-authored-pose-v7-batch-layout-shader-bindings:"+Token(HissatsuNativeTracks.Runtime)+":"+UnityEngine.JsonUtility.ToJson(doc));
+            string sceneRevision=Token("native-authored-pose-v7-batch-layout-shader-bindings:"+Token(HissatsuNativeTracks.Runtime)+":"+MotionArchive.Save(doc));
             int users=1;
             IEnumerator Event(string native,string suffix,Action<string> ready){
                 var sequence=doc.sequences.FirstOrDefault(s=>s.eventName==native)??HissatsuClipSequence.From(HissatsuEvent.Read(native));

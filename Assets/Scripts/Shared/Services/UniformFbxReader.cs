@@ -9,6 +9,8 @@ using G4Composition;
 using G4Runtime;
 using UnityEngine;
 
+internal enum FbxImportMode { Model, Motion, Effect }
+
 internal sealed class UniformFbxReader
 {
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, UniformFbxReader> parsedFiles = new();
@@ -32,13 +34,13 @@ internal sealed class UniformFbxReader
 
     [DllImport("UniformFbx", CallingConvention = CallingConvention.Cdecl)]
     static extern int effect_fbx_read(byte[] data, UIntPtr size, out IntPtr output, out UIntPtr outputSize, StringBuilder error, UIntPtr errorSize);
-    internal static UniformFbxReader Read(byte[] bytes) => Read(bytes, false);
-    internal static UniformFbxReader ReadEffect(byte[] bytes) => Read(bytes, true);
+    internal static UniformFbxReader Read(byte[] bytes) => Read(bytes, FbxImportMode.Model);
+    internal static UniformFbxReader ReadEffect(byte[] bytes) => Read(bytes, FbxImportMode.Effect);
     [DllImport("UniformFbx", CallingConvention = CallingConvention.Cdecl)]
     static extern int effect_fbx_motion(byte[] data, UIntPtr size, out IntPtr output, out UIntPtr outputSize, StringBuilder error, UIntPtr errorSize, int lastFrame);
     internal static UniformFbxReader ReadEffectMotion(byte[] bytes, int lastFrame)
     {
-        try { return Read(bytes, true, lastFrame); }
+        try { return Read(bytes, FbxImportMode.Effect, lastFrame); }
         catch (EntryPointNotFoundException ex) {
             bool chinese = Application.systemLanguage == SystemLanguage.ChineseTraditional ||
                            Application.systemLanguage == SystemLanguage.ChineseSimplified;
@@ -50,18 +52,32 @@ internal sealed class UniformFbxReader
             throw new InvalidOperationException(message, ex);
         }
     }
-    static UniformFbxReader Read(byte[] bytes, bool effect, int? lastFrame = null)
+    [DllImport("UniformFbx", CallingConvention = CallingConvention.Cdecl)]
+    static extern int character_fbx_motion(byte[] data, UIntPtr size, out IntPtr output, out UIntPtr length, StringBuilder error, UIntPtr capacity, int take);
+
+    internal static byte[] ReadPacket(byte[] bytes, FbxImportMode mode, int? lastFrame = null, int take = -1)
     {
+        bool effect = mode == FbxImportMode.Effect;
         if (bytes.Length == 0 || bytes.Length > 64 * 1024 * 1024) throw new InvalidDataException("FBX must be between 1 byte and 64 MB.");
         var error = new StringBuilder(4096); IntPtr output = IntPtr.Zero;
         try {
             UIntPtr size;
-            int ok = lastFrame.HasValue ? effect_fbx_motion(bytes, (UIntPtr)bytes.Length, out output, out size, error, (UIntPtr)4096, lastFrame.Value)
+            int ok = mode == FbxImportMode.Motion ? character_fbx_motion(bytes,(UIntPtr)bytes.Length,out output,out size,error,(UIntPtr)4096,take)
+                   : lastFrame.HasValue ? effect_fbx_motion(bytes, (UIntPtr)bytes.Length, out output, out size, error, (UIntPtr)4096, lastFrame.Value)
                    : effect ? effect_fbx_read(bytes, (UIntPtr)bytes.Length, out output, out size, error, (UIntPtr)4096)
                             : uniform_fbx_read(bytes, (UIntPtr)bytes.Length, out output, out size, error, (UIntPtr)4096);
             if (ok == 0) throw new InvalidDataException(error.ToString());
             if (size.ToUInt64() > 256 * 1024 * 1024) throw new InvalidDataException("FBX geometry exceeds memory limit.");
             byte[] packet = new byte[(int)size.ToUInt64()]; Marshal.Copy(output, packet, 0, packet.Length);
+            return packet;
+        }
+        finally { if (output != IntPtr.Zero) uniform_fbx_free(output); }
+    }
+
+    static UniformFbxReader Read(byte[] bytes, FbxImportMode mode, int? lastFrame = null)
+    {
+            bool effect = mode == FbxImportMode.Effect;
+            var packet = ReadPacket(bytes,mode,lastFrame);
             using var stream = new MemoryStream(packet); using var reader = new BinaryReader(stream, Encoding.UTF8);
             uint version = reader.ReadUInt32();
             bool rig = effect && version == 0x32424655;
@@ -115,8 +131,6 @@ internal sealed class UniformFbxReader
             }
             if (stream.Position != stream.Length || result.Parts.Length == 0) throw new InvalidDataException("Invalid FBX geometry packet.");
             return result;
-        }
-        finally { if (output != IntPtr.Zero) uniform_fbx_free(output); }
     }
 
     internal static string Canonical(string value) => value.Split('|', ':').Last().ToLowerInvariant().Replace("_wgt_1_0", "");
@@ -125,9 +139,8 @@ internal sealed class UniformFbxReader
         var model = new UniformFbxModel { fileName = fileName, bytesBase64 = Convert.ToBase64String(bytes), meshSlots = new int[Parts.Length],
             restoreBindPose = ExportPose != null };
         foreach (var bone in Bones) {
-            var matches = Enumerable.Range(0, rig.Names.Length).Where(i => rig.Names[i] == bone.Name).ToArray();
-            if (matches.Length == 0) matches = Enumerable.Range(0, rig.Names.Length).Where(i => Canonical(rig.Names[i]) == Canonical(bone.Name)).ToArray();
-            model.bones.Add(new UniformFbxBoneBinding { sourceName = bone.Name, targetHash = matches.Length == 1 ? rig.Hashes[matches[0]] : 0 });
+            int index = HumanoidBoneMapping.ModelTarget(bone.Name,rig.Names);
+            model.bones.Add(new UniformFbxBoneBinding { sourceName = bone.Name, targetHash = index >= 0 ? rig.Hashes[index] : 0 });
         }
         return model;
     }

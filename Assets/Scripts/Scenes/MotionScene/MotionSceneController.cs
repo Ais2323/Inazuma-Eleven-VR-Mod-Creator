@@ -56,6 +56,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
  }
  void Bind(){
   InitializeExpressions();
+  BindFbxActions();
   BindTimeEditor();
   treeTemplate.SetActive(false);keyTemplate.SetActive(false);characterRowTemplate.gameObject.SetActive(false);characterPanel.SetActive(false);confirmPanel.SetActive(false);
   newButton.onClick.AddListener(()=>Confirm(()=>{if(Effects!=null)Effects.New();else RunLoad(MotionMakerDocument.New(),null);}));
@@ -90,28 +91,28 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   appearanceButton.onClick.AddListener(OpenCharacters);characterSearch.onValueChanged.AddListener(_=>{characterPageIndex=0;RefreshCharacters();});characterPrevious.onClick.AddListener(()=>{characterPageIndex--;RefreshCharacters();});characterNext.onClick.AddListener(()=>{characterPageIndex++;RefreshCharacters();});characterClose.onClick.AddListener(()=>characterPanel.SetActive(false));
   confirmYes.onClick.AddListener(()=>{var action=confirmAction;confirmAction=null;confirmPanel.SetActive(false);action?.Invoke();});confirmNo.onClick.AddListener(()=>{confirmAction=null;confirmPanel.SetActive(false);});
  }
- void Confirm(Action action){if(doc!=null&&JsonUtility.ToJson(doc)!=saved){playing=false;confirmAction=action;confirmPanel.SetActive(true);confirmPanel.transform.SetAsLastSibling();}else action();}
+ void Confirm(Action action){if(doc!=null&&MotionArchive.Save(doc)!=saved){playing=false;confirmAction=action;confirmPanel.SetActive(true);confirmPanel.transform.SetAsLastSibling();}else action();}
  void Return(){if(Effects!=null){Effects.Return();return;}MotionEditorSession.Apply=null;MotionEditorSession.ReturnScene??="HissatsuScene";ScenePageCache.Open(MotionEditorSession.ReturnScene);}
  void RunLoad(MotionMakerDocument value,string file){if(!Loading.IsRunning)Loading.Run(()=>LoadDocument(value,file),()=>ticket++);}
  internal IEnumerator LoadDocument(MotionMakerDocument value,string file){
   StopAudio();
   if(value.effectWorkspace){if(!string.IsNullOrEmpty(EffectEditorSession.TechniqueCue))value.audioTechnique=EffectEditorSession.TechniqueCue;EffectAudioCatalog.Initialize(value);}value.Validate();int request=++ticket;playing=false;var pending=new MotionRuntime(value,modelParent,previewCamera);bool accepted=false;
   try{if(value.effectWorkspace)yield return PrepareAudio(value,()=>request!=ticket||!isActiveAndEnabled);yield return pending.Load(()=>request!=ticket||!isActiveAndEnabled);if(request!=ticket||!isActiveAndEnabled)yield break;
-   runtime?.Dispose();runtime=pending;doc=value;currentFile=file;objectId=null;bone="";frame=0;selectedKey=-1;undo.Clear();redo.Clear();saved=JsonUtility.ToJson(doc);ClearKeyClipboard();accepted=true;RefreshAll();Canvas.ForceUpdateCanvases();UpdateTexture();previewCamera.enabled=!Application.isPlaying||Application.isFocused;
+   runtime?.Dispose();runtime=pending;doc=value;currentFile=file;objectId=null;bone="";frame=0;selectedKey=-1;undo.Clear();redo.Clear();saved=MotionArchive.Save(doc);ClearKeyClipboard();accepted=true;RefreshAll();Canvas.ForceUpdateCanvases();UpdateTexture();previewCamera.enabled=!Application.isPlaying||Application.isFocused;
   }finally{if(!accepted)pending.Dispose();}
  }
  void Save(bool apply){if(doc==null||Loading.IsRunning)return;if(Effects!=null){Effects.Save(apply);return;}
   string name=string.IsNullOrWhiteSpace(doc.name)?"Motion":doc.name;string path=StandaloneFileBrowser.SaveFilePanel(T("MotionSave"),string.IsNullOrEmpty(currentFile)?"":Path.GetDirectoryName(currentFile),name,"motionmaker");if(string.IsNullOrWhiteSpace(path))return;
   if(!path.EndsWith(".motionmaker",StringComparison.OrdinalIgnoreCase))path+=".motionmaker";
-  Loading.Perform(()=>{doc.name=Path.GetFileNameWithoutExtension(path);doc.Write(path);currentFile=path;saved=JsonUtility.ToJson(doc);AppLog.Result(T("MotionSaved")+" "+path);if(apply){MotionEditorSession.Apply?.Invoke(doc.Copy());Return();}},"LoadingSave");
+  Loading.Perform(()=>{doc.name=Path.GetFileNameWithoutExtension(path);doc.Write(path);currentFile=path;saved=MotionArchive.Save(doc);AppLog.Result(T("MotionSaved")+" "+path);if(apply){MotionEditorSession.Apply?.Invoke(doc.Copy());Return();}},"LoadingSave");
  }
  void Load(){if(Effects!=null){Effects.Load();return;}var paths=StandaloneFileBrowser.OpenFilePanel(T("MotionLoad"),"","motionmaker",false);if(paths==null||paths.Length==0||string.IsNullOrWhiteSpace(paths[0]))return;Loading.Run(()=>ReadFile(paths[0]));}
  IEnumerator ReadFile(string path){Loading.UpdateText(T("MotionLoad"));yield return null;var d=MotionMakerDocument.Read(path);yield return LoadDocument(d,path);}
- internal void BeginEdit(){StopAudio();if(doc==null)return;playing=false;editBefore=JsonUtility.ToJson(doc);dragEditing=true;}
- internal void EndEdit(){if(!dragEditing)return;dragEditing=false;if(editBefore!=JsonUtility.ToJson(doc)){PushHistory(undo,editBefore);redo.Clear();}editBefore=null;RefreshAll();}
+ internal void BeginEdit(){StopAudio();if(doc==null)return;playing=false;editBefore=MotionArchive.Save(doc);dragEditing=true;}
+ internal void EndEdit(){if(!dragEditing)return;dragEditing=false;if(editBefore!=MotionArchive.Save(doc)){PushHistory(undo,editBefore);redo.Clear();}editBefore=null;RefreshAll();}
  void Edit(Action action){if(doc==null)return;BeginEdit();action();EndEdit();}
  static void PushHistory(Stack<string> stack,string value){stack.Push(value);long bytes=0;var kept=stack.TakeWhile((entry,index)=>{bytes+=entry.Length*2L;return index==0||index<32&&bytes<=64L*1024*1024;}).ToArray();stack.Clear();for(int i=kept.Length-1;i>=0;i--)stack.Push(kept[i]);}
- void History(Stack<string> from,Stack<string> to){if(doc==null||from.Count==0||Loading.IsRunning)return;PushHistory(to,JsonUtility.ToJson(doc));doc=JsonUtility.FromJson<MotionMakerDocument>(from.Pop());runtime.Document=doc;frame=Mathf.Min(frame,doc.lengthFrames);if(!doc.objects.Any(o=>o.id==objectId)){objectId=null;bone="";}Loading.Run(()=>RestoreHistory());}
+ void History(Stack<string> from,Stack<string> to){if(doc==null||from.Count==0||Loading.IsRunning)return;PushHistory(to,MotionArchive.Save(doc));doc=MotionArchive.Load<MotionMakerDocument>(from.Pop());runtime.Document=doc;frame=Mathf.Min(frame,doc.lengthFrames);if(!doc.objects.Any(o=>o.id==objectId)){objectId=null;bone="";}Loading.Run(()=>RestoreHistory());}
  IEnumerator RestoreHistory(){yield return runtime.Synchronize(()=>!isActiveAndEnabled);RefreshAll();}
  static readonly string[] RoleKeys={"MotionInitiator","MotionPartner","MotionOpponent","MotionOpponentKeeper","MotionPerformer"};
  Dropdown addRoleDropdown;
@@ -182,7 +183,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   if(Effects!=null){Effects.OpenAdd();return;}
   if(kind==MotionObjectKind.Character&&!RoleAvailable(role,null))return;
   BeginEdit();var o=new MotionObject{kind=kind,name=kind==MotionObjectKind.Ball?T("MotionBall"):T("MotionCharacter"),role=role};o.Track().Put(0,new MotionKey{position=new Vector3(doc.objects.Count-1,0,0)});doc.objects.Add(o);objectId=o.id;bone="";Loading.Run(()=>FinishObjectEdit());}
- IEnumerator FinishObjectEdit(){bool ok=false;try{yield return runtime.Synchronize(()=>!isActiveAndEnabled);ok=true;}finally{if(!ok&&editBefore!=null){doc=JsonUtility.FromJson<MotionMakerDocument>(editBefore);runtime.Document=doc;if(!doc.objects.Any(o=>o.id==objectId)){objectId=null;bone="";}dragEditing=false;editBefore=null;foreach(var actor in runtime.Actors)actor.Value.Root.SetActive(doc.objects.Any(o=>o.id==actor.Key));RefreshAll();}}EndEdit();}
+ IEnumerator FinishObjectEdit(){bool ok=false;try{yield return runtime.Synchronize(()=>!isActiveAndEnabled);ok=true;}finally{if(!ok&&editBefore!=null){doc=MotionArchive.Load<MotionMakerDocument>(editBefore);runtime.Document=doc;if(!doc.objects.Any(o=>o.id==objectId)){objectId=null;bone="";}dragEditing=false;editBefore=null;foreach(var actor in runtime.Actors)actor.Value.Root.SetActive(doc.objects.Any(o=>o.id==actor.Key));RefreshAll();}}EndEdit();}
  void DeleteObject(){if(Effects!=null){DeleteEffectSelection();return;}var o=Selected;if(o==null||o.kind==MotionObjectKind.Camera)return;Edit(()=>{doc.objects.Remove(o);objectId=null;bone="";});foreach(var a in runtime.Actors)a.Value.Root.SetActive(doc.objects.Any(x=>x.id==a.Key));}
  internal void Select(string id,string joint=""){selectedKeys.Clear();rangeAnchor=null;if(doc==null||id!=null&&!CanSelect(doc.objects.FirstOrDefault(o=>o.id==id)))return;if(Effects?.colorTimelineToggle!=null)Effects.colorTimelineToggle.SetIsOnWithoutNotify(false);ResetAimTarget();objectId=id;bone=joint;expressionTimeline=0;if(Effects!=null&&joint==""&&doc.objects.FirstOrDefault(o=>o.id==id)?.bones.Count>0)expanded.Add(id);selectedKey=-1;playing=false;RefreshAll();}
  internal void SetFrame(int value){StopAudio();Effects?.StopAudioAudition();if(doc==null)return;playing=false;frame=Mathf.Clamp(value,0,doc.lengthFrames);lastFrame=frame;Evaluate();RefreshInspector();}
@@ -209,6 +210,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   var shownPosition=aiming?Origin:o!=null&&bone!=""&&o.lockBoneLength&&Hip(o,bone)?o.Pose("",frame).position:p.position;
   for(int i=0;i<3;i++){if(!positionInputs[i].isFocused)positionInputs[i].SetTextWithoutNotify(Number(shownPosition[i]));if(!rotationInputs[i].isFocused)rotationInputs[i].SetTextWithoutNotify(Number(p.rotation.eulerAngles[i]));positionInputs[i].interactable=TransformEditable&&(aiming||!(bone!=""&&o.lockBoneLength&&!Hip(o,bone)));rotationInputs[i].interactable=TransformEditable;}
   bool person=o?.kind==MotionObjectKind.Character,cam=o?.kind==MotionObjectKind.Camera;
+  if(fbxActions)fbxActions.SetActive(person&&bone==""&&Effects==null);
   boneLock.gameObject.SetActive(person);boneLock.SetIsOnWithoutNotify(o?.lockBoneLength??true);roleDropdown.gameObject.SetActive(person);roleDropdown.SetValueWithoutNotify((int)(o?.role??0));appearanceButton.gameObject.SetActive(person&&bone=="");
   foreach(var field in new[]{fovInput,nearInput,farInput})field.gameObject.SetActive(cam);
   fovInput.SetTextWithoutNotify(Number(p.fov));nearInput.SetTextWithoutNotify(Number(o?.nearClip??.01f));farInput.SetTextWithoutNotify(Number(o?.farClip??5000));
@@ -226,6 +228,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
  void Evaluate(){if(runtime==null||doc==null)return;if(!shotView.isOn){previewCamera.transform.SetPositionAndRotation(freePosition,freeRotation);previewCamera.fieldOfView=35;previewCamera.nearClipPlane=.01f;previewCamera.farClipPlane=5000;}runtime.Evaluate(frame,shotView.isOn);DrawGizmos();}
  void Update(){
   if(doc==null||!Application.isFocused||Loading.IsRunning)return;UpdateTexture();
+  if(fbxModal){UpdateFbxPreview();return;}
   if(timePanel!=null&&timePanel.activeSelf){if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)timePanel.SetActive(false);return;}
   if(Effects?.AssetPreviewOpen==true)return;
   if(playing){lastFrame+=Time.unscaledDeltaTime*60;frame=Mathf.Min(doc.lengthFrames,Mathf.FloorToInt(lastFrame));if(frame>=doc.lengthFrames)playing=false;Evaluate();if(!TextFocus)RefreshInspector();}
@@ -239,7 +242,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
  void UpdateTexture(){if(view.rectTransform.rect.width<1||view.rectTransform.rect.height<1)return;int w=Mathf.Clamp(Mathf.RoundToInt(view.rectTransform.rect.width*view.GetComponentInParent<Canvas>().scaleFactor),16,2048),h=Mathf.Clamp(Mathf.RoundToInt(view.rectTransform.rect.height*view.GetComponentInParent<Canvas>().scaleFactor),16,2048);if(texture==null||texture.width!=w||texture.height!=h){if(texture!=null){texture.Release();Destroy(texture);}texture=new RenderTexture(w,h,24){name="Motion View"};texture.Create();previewCamera.targetTexture=texture;view.texture=texture;}previewCamera.aspect=(float)w/h;previewCamera.enabled=true;}
  void OnEnable(){if(Effects!=null){if(doc!=null&&(EffectEditorSession.Pending!=null||EffectEditorSession.Source!=null))StartCoroutine(Loading.Track(InitializeEffects(),"LoadingModel"));return;}if(doc!=null&&(MotionEditorSession.Pending!=null||MotionEditorSession.Source!=null))StartCoroutine(Loading.Track(InitializeDocument(),"LoadingModel"));}
  void OnApplicationFocus(bool focus){if(!focus){if(previewCamera!=null)previewCamera.enabled=false;playing=false;dragAxis=-1;if(dragEditing)EndEdit();viewportFocused=false;}else if(doc!=null){UpdateTexture();Evaluate();}}
- void OnDisable(){StopAudio();ClearSelectionWithin(transform);playing=false;dragAxis=-1;if(dragEditing&&runtime!=null)EndEdit();ticket++;if(previewCamera!=null)previewCamera.enabled=false;if(characterPanel!=null)characterPanel.SetActive(false);}
+ void OnDisable(){CloseFbxMotion(false);StopAudio();ClearSelectionWithin(transform);playing=false;dragAxis=-1;if(dragEditing&&runtime!=null)EndEdit();ticket++;if(previewCamera!=null)previewCamera.enabled=false;if(characterPanel!=null)characterPanel.SetActive(false);}
  void OnDestroy(){audioPlayback?.Dispose();Effects?.DisposeUi();stadium?.Dispose();runtime?.Dispose();if(texture!=null){texture.Release();Destroy(texture);}DisposeGizmos();}
 }
 public static class MotionEditorSession {internal static MotionMakerDocument Pending;internal static HissatsuMotionClip Source;internal static Action<MotionMakerDocument> Apply;internal static string ReturnScene;}

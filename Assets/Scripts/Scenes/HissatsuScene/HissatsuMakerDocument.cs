@@ -8,6 +8,7 @@ using UnityEngine;
 [Serializable]
 public sealed class HissatsuMakerDocument
 {
+    internal HissatsuMakerDocument ShallowCopy()=>(HissatsuMakerDocument)MemberwiseClone();
     public int version=3;
     // Independent of the container version. Older v3 files also lack this field.
     public int audioRevision;
@@ -140,6 +141,7 @@ public sealed class HissatsuLocalizedInfo {
 [Serializable]
 public sealed class HissatsuMotionClip
 {
+    internal HissatsuMotionClip ShallowCopy()=>(HissatsuMotionClip)MemberwiseClone();
     public bool hasEffects;
     public EffectMakerDocument effects;
     public MotionMakerDocument authoredMotion;
@@ -158,7 +160,7 @@ public sealed class HissatsuMotionClip
         return motionDoc==null?EventFor(fallback):
             string.IsNullOrEmpty(motionDoc.sourceEvent)?sourceEvent:motionDoc.sourceEvent;
     }
-    internal HissatsuMotionClip Copy()=>JsonUtility.FromJson<HissatsuMotionClip>(JsonUtility.ToJson(this));
+    internal HissatsuMotionClip Copy()=>MotionArchive.Copy(this);
     internal float Duration=>hasEffects?effects.motion.Duration:IsAuthored?authoredMotion.Duration:(endFrame-startFrame)/60f;
 }
 // A playlist references original event intervals. Reordering never rewrites
@@ -166,6 +168,7 @@ public sealed class HissatsuMotionClip
 [Serializable]
 public sealed class HissatsuClipSequence
 {
+    internal HissatsuClipSequence ShallowCopy()=>(HissatsuClipSequence)MemberwiseClone();
     public string eventName;
     public bool hasTelopTiming;
     public int telopStartFrame,telopEndFrame;

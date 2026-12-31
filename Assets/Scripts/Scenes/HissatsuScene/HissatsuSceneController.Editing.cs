@@ -152,7 +152,7 @@ public sealed partial class HissatsuSceneController
     {
         if(settings==null)throw new InvalidOperationException("Select a skill first.");
         settings.alternateAnimation=alternateAnimation;settings.Upgrade();settings.Validate();
-        return JsonUtility.FromJson<HissatsuMakerDocument>(JsonUtility.ToJson(settings));
+        return MotionArchive.Copy(settings);
     }
     public void OnClickSave()
     {
@@ -191,7 +191,7 @@ public sealed partial class HissatsuSceneController
         // Validate all references before changing the current selection.
         selectionLoading=true;playing=false;dragging=false;resumeAfterDrag=false;
         try{
-        settings=JsonUtility.FromJson<HissatsuMakerDocument>(JsonUtility.ToJson(doc));infoLocale=UniformCatalog.Locale;
+        settings=MotionArchive.Copy(doc);infoLocale=UniformCatalog.Locale;
         if(settings.info.Count==0)settings.info=HissatsuInfoCatalog.Read(entry).ToList();
         yield return PopulateCategory(entry.Category);
         yield return LoadSelection(entry,doc.alternateAnimation,++ticket);

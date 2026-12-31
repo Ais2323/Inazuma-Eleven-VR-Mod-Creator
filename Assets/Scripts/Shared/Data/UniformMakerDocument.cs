@@ -127,7 +127,7 @@ public sealed partial class UniformMakerDocument
             }
         }
     }
-    public void Write(string path) { Validate(); File.WriteAllText(path, JsonUtility.ToJson(CreateStorageCopy(), true), new UTF8Encoding(false)); }
+    public void Write(string path) { Validate(); File.WriteAllText(path, JsonUtility.ToJson(CreateStorageCopy()), new UTF8Encoding(false)); }
 }
 
 [Serializable]

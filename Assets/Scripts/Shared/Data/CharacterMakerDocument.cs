@@ -88,7 +88,7 @@ public sealed class CharacterMakerDocument
 
     public void Write(string path)
     {
-        File.WriteAllText(path, JsonUtility.ToJson(this, true), new UTF8Encoding(false));
+        File.WriteAllText(path, JsonUtility.ToJson(this), new UTF8Encoding(false));
     }
 }
 

@@ -10,10 +10,11 @@ public enum MotionObjectKind { Camera, Character, Ball, Effect, Audio }
 public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper, Performer }
 [Serializable] public sealed class MotionKey {
  public bool visible=true; public int frame,expression; public Vector3 position,scale=Vector3.one; public Quaternion rotation=Quaternion.identity; public float fov=50;
- public MotionKey Copy()=>JsonUtility.FromJson<MotionKey>(JsonUtility.ToJson(this));
+ public MotionKey Copy()=>(MotionKey)MemberwiseClone();
  public static MotionKey Blend(MotionKey a,MotionKey b,float t)=>new(){visible=t<1?a.visible:b.visible,expression=t<1?a.expression:b.expression,position=Vector3.LerpUnclamped(a.position,b.position,t),rotation=Quaternion.Slerp(a.rotation,b.rotation,t),scale=Vector3.LerpUnclamped(a.scale,b.scale,t),fov=Mathf.LerpUnclamped(a.fov,b.fov,t)};
 }
 [Serializable] public sealed class MotionTrack {
+ public int keyResource;
  public string bone=""; public List<MotionKey> keys=new();
  public MotionKey Sample(float frame){
   if(keys.Count==0)return new MotionKey(); if(frame<=keys[0].frame)return keys[0].Copy();
@@ -25,6 +26,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper, 
 }
 [Serializable] public sealed class MotionBone { public string name;public int parent;public MotionKey rest=new(); }
 [Serializable] public sealed class MotionObject {
+    internal MotionObject ShallowCopy()=>(MotionObject)MemberwiseClone();
  public string id=Guid.NewGuid().ToString("N"),name,characterId="c01000010",sourceActor;
  public float nearClip=.01f,farClip=5000;
  public MotionObjectKind kind;public MotionCharacterRole role;public bool lockBoneLength=true;
@@ -35,6 +37,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper, 
  public MotionKey Pose(string bone,float frame){var t=tracks.FirstOrDefault(x=>x.bone==bone);return t!=null&&t.keys.Count>0?t.Sample(frame):bones.FirstOrDefault(b=>b.name==bone)?.rest.Copy()??new MotionKey();}
 }
 [Serializable] public sealed class MotionMakerDocument {
+    internal MotionMakerDocument ShallowCopy()=>(MotionMakerDocument)MemberwiseClone();
  public int version=1,fps=60,lengthFrames=300;public string name="Motion";
  public List<MotionObject> objects=new();
  public bool effectWorkspace;public List<EffectLayer> effects=new();
@@ -46,7 +49,7 @@ public enum MotionCharacterRole { Initiator, Partner, Opponent, OpponentKeeper, 
  internal float SourceFrame(float frame)=>sourceStart+Mathf.Clamp(MotionTimeEdit.OriginalFrame(timeEdits,frame),0,Mathf.Max(0,sourceEnd-sourceStart-1));
  public string sourceEvent,sourceMotion,assignedModel,assignedPath,sourceResource;public uint sourceSkillId;public int sourceStart,sourceEnd;public bool neutralIncomingBall;
  public float Duration=>lengthFrames/(float)fps;
- public MotionMakerDocument Copy()=>JsonUtility.FromJson<MotionMakerDocument>(JsonUtility.ToJson(this));
+ public MotionMakerDocument Copy()=>MotionArchive.Copy(this);
  public static MotionMakerDocument New(){var d=new MotionMakerDocument();var cam=new MotionObject{kind=MotionObjectKind.Camera,name="Camera"};cam.Track().Put(0,new MotionKey{position=new Vector3(0,1.5f,-4),rotation=Quaternion.identity});d.objects.Add(cam);var actor=new MotionObject{kind=MotionObjectKind.Character,name="Character",role=MotionCharacterRole.Initiator};actor.Track().Put(0,new MotionKey());d.objects.Add(actor);return d;}
  static bool Finite(float x)=>!float.IsNaN(x)&&!float.IsInfinity(x);
  static bool ValidPose(MotionKey k)=>k!=null&&new[]{k.position.x,k.position.y,k.position.z,k.rotation.x,k.rotation.y,k.rotation.z,k.rotation.w,k.scale.x,k.scale.y,k.scale.z,k.fov}.All(Finite)&&Quaternion.Dot(k.rotation,k.rotation)>.000001f;

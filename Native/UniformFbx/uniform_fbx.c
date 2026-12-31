@@ -18,6 +18,73 @@ static void vec3(buffer *b,ufbx_vec3 v){f32(b,v.x);f32(b,v.y);f32(b,v.z);}
 static void matrix(buffer *b,ufbx_matrix m){for(int r=0;r<4;r++)for(int c=0;c<4;c++)f32(b,r==3?(c==3?1:0):(&m.cols[c].x)[r]);}
 
 __declspec(dllexport) void uniform_fbx_free(void *data){free(data);}
+
+// Pass -1 for the hierarchy and take list. Only evaluate the selected stack.
+// World poses retain rotations contributed by non-skin pivots and pre-rotations.
+static void world_pose(buffer *b, ufbx_node *node) {
+    ufbx_transform t=ufbx_matrix_to_transform(&node->node_to_world);
+    vec3(b,t.translation);
+    f32(b,t.rotation.x);f32(b,t.rotation.y);f32(b,t.rotation.z);f32(b,t.rotation.w);
+}
+__declspec(dllexport) int character_fbx_motion(const void *data,size_t size,void **out,size_t *out_size,char *error,size_t error_size,int take) {
+    *out=NULL;*out_size=0;
+    ufbx_load_opts opts={0};
+    opts.ignore_geometry=true;opts.ignore_embedded=true;opts.node_depth_limit=256;
+    opts.target_axes=ufbx_axes_left_handed_y_up;opts.target_unit_meters=1.0;
+    opts.space_conversion=UFBX_SPACE_CONVERSION_ADJUST_TRANSFORMS;
+    opts.handedness_conversion_axis=UFBX_MIRROR_AXIS_Z;
+    ufbx_error err;ufbx_scene *scene=ufbx_load_memory(data,size,&opts,&err);
+    if(!scene){ufbx_format_error(error,error_size,&err);return 0;}
+    buffer b={0};
+    size_t count=scene->nodes.count;
+    if(count>8192||scene->anim_stacks.count>1024){snprintf(error,error_size,"FBX hierarchy too large");goto fail;}
+    u32(&b,count);
+    for(size_t i=0;i<count;i++){
+        ufbx_node *n=scene->nodes.data[i];
+        str(&b,n->name);u32(&b,n->parent?n->parent->typed_id:UINT32_MAX);
+        u32(&b,n->mesh||n->camera||n->light||n->is_root?0:n->bone?2:1);
+        world_pose(&b,n);
+    }
+    u32(&b,scene->anim_stacks.count);
+    for(size_t s=0;s<scene->anim_stacks.count;s++)str(&b,scene->anim_stacks.data[s]->name);
+    if(take>=0){
+        if((size_t)take>=scene->anim_stacks.count){snprintf(error,error_size,"Invalid take");goto fail;}
+        ufbx_anim_stack *stack=scene->anim_stacks.data[take];
+        unsigned char channels[8192]={0};
+        double start=stack->time_begin,end=stack->time_end,first=INFINITY,last=-INFINITY;
+        for(size_t l=0;l<stack->layers.count;l++){
+            ufbx_anim_prop_list props=stack->layers.data[l]->anim_props;
+            for(size_t p=0;p<props.count;p++){
+                ufbx_anim_prop prop=props.data[p];
+                if(!ufbx_as_node(prop.element)||!prop.anim_value)continue;
+                if(strcmp(prop.prop_name.data,"Lcl Rotation")&&strcmp(prop.prop_name.data,"Lcl Translation"))continue;
+                for(int k=0;k<3;k++){
+                    ufbx_anim_curve *curve=prop.anim_value->curves[k];
+                    if(!curve||!curve->keyframes.count)continue;
+                    channels[ufbx_as_node(prop.element)->typed_id]|=strcmp(prop.prop_name.data,"Lcl Rotation")==0?1:2;
+                    first=fmin(first,curve->keyframes.data[0].time);
+                    last=fmax(last,curve->keyframes.data[curve->keyframes.count-1].time);
+                }
+            }
+        }
+        put(&b,channels,count);
+        if(!(end>start)){start=first;end=last;}
+        double frames=ceil((end-start)*60.0-1e-6);
+        if(first>last||!(frames>=1))frames=-1;
+        if(frames>36000||(frames+1)*count>1000000){snprintf(error,error_size,"FBX animation exceeds sample limit");goto fail;}
+        u32(&b,(uint32_t)(frames+1));
+        for(int f=0;f<=frames&&!b.failed;f++){
+            ufbx_scene *pose=ufbx_evaluate_scene(scene,stack->anim,fmin(end,start+f/60.0),NULL,&err);
+            if(!pose){ufbx_format_error(error,error_size,&err);goto fail;}
+            for(size_t i=0;i<count;i++)world_pose(&b,pose->nodes.data[i]);
+            ufbx_free_scene(pose);
+        }
+    }
+    if(b.failed){snprintf(error,error_size,"FBX packet exceeds memory limit");goto fail;}
+    *out=b.data;*out_size=b.size;ufbx_free_scene(scene);return 1;
+fail:
+    free(b.data);ufbx_free_scene(scene);return 0;
+}
 // Take the first stack that actually targets a retained transform. Some
 // exporters write a zero-length take even though its curves span many frames.
 static ufbx_anim *find_take(ufbx_scene *scene,uint32_t *ids,double *start,double *end){

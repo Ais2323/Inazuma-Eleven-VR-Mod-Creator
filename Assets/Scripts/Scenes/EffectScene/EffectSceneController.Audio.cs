@@ -41,6 +41,7 @@ public sealed partial class EffectSceneController {
     var cast=EffectAudioCatalog.VoiceCast(editor.Document);
     int seat=layer.characterShout&&!string.IsNullOrEmpty(layer.speakerId)
      ?Array.FindIndex(cast,p=>p.id==layer.speakerId):layer.nativeSeat;
+    if(layer.External){layer.bank="waza_stream";layer.externalPcm=layer.externalFileName=null;layer.externalRate=layer.externalChannels=0;}
     layer.shout=value>0;layer.characterShout=value==2;
     layer.cue=value==2?"sp050":null;layer.techniquePart=0;
     layer.nativeSeat=seat;
@@ -134,6 +135,7 @@ public sealed partial class EffectSceneController {
  void SetAudioBrowser(bool enabled){audioBrowsing=enabled;foreach(var control in new Component[]{commonButton,importFbxButton,addQuadButton,cutDropdown,addAssetGroupButton,expandAssetGroupButton,backAssetGroupsButton,assetPreviewText,assetStartInput})if(control!=null)control.gameObject.SetActive(!enabled);}
  void ShowAudioCandidates(){
   SetAudioBrowser(true);CloseAssetPreview();ResetAssetSelection();ClearCandidates();cutDropdown.interactable=false;selectSkillButton.GetComponentInChildren<Text>().text=source?.Label??T("EffectSelectTechnique");
+  Candidate(T("AudioImportExternal"),ImportExternalAudio);
   Candidate(T("AudioShout"),()=>AddAudio(new EffectAudioLayer{shout=true},T("AudioShout")));
   Candidate(T("AudioCharacterShout"),()=>AddAudio(new EffectAudioLayer{shout=true,characterShout=true,cue="sp050"},T("AudioCharacterShout")));
   if(source==null)return;
@@ -175,7 +177,7 @@ public sealed partial class EffectSceneController {
  void RefreshAudioInspector(){if(audioPanel==null)return;var layer=SelectedAudio;audioPanel.SetActive(layer!=null);if(layer==null)return;audioPanel.transform.SetAsLastSibling();audioRefreshing=true;
   if(editor.Document.voiceCast==null)EffectAudioCatalog.BindCast(editor.Document,EffectEditorSession.VoiceRoster);
   if(!audioName.isFocused)audioName.SetTextWithoutNotify(editor.Selected.name);audioKind.SetValueWithoutNotify(layer.characterShout?2:layer.shout?1:0);audioEnabled.SetIsOnWithoutNotify(layer.enabled);
-  audioSource.text=layer.characterShout?CharacterVoiceLabel(EffectAudioCatalog.VoiceCue(layer,editor.Document)):layer.shout?T("AudioShoutHint"):layer.bank+" / "+layer.cue;audioChoose.gameObject.SetActive(!layer.shout);AudioRect(audioSource.rectTransform,8,110,304,40);
+  audioSource.text=layer.characterShout?CharacterVoiceLabel(EffectAudioCatalog.VoiceCue(layer,editor.Document)):layer.shout?T("AudioShoutHint"):layer.External?layer.externalFileName:layer.bank+" / "+layer.cue;audioChoose.gameObject.SetActive(!layer.shout);AudioRect(audioSource.rectTransform,8,110,304,40);
   RefreshCondition(layer);
   bool technique=layer.shout&&!layer.characterShout;audioTechniquePart.gameObject.SetActive(technique);audioTechniquePartLabel.gameObject.SetActive(technique);if(technique)audioTechniquePart.SetValueWithoutNotify(layer.techniquePart>0?layer.techniquePart:EffectAudioCatalog.VoicePart(layer.cue));
   audioVoiceSearch.gameObject.SetActive(layer.characterShout);audioShoutCue.gameObject.SetActive(layer.characterShout);if(layer.characterShout)RefreshVoiceChoices();

@@ -16,6 +16,9 @@ public enum VoiceBranch { Always, Split, Full }
  public VoiceBranch voiceBranch;
  public string voiceFlag;
  public string id,bank="waza_stream",cue,speakerId;
+ public string externalFileName,externalPcm;
+ public int externalRate,externalChannels;
+ internal bool External=>bank==ExternalEffectSound.Bank;
  public bool shout,characterShout,enabled=true;
  public float volume=1,trimStart,trimEnd;
  // speakerId binds an editor character; nativeSeat preserves imported/legacy cues.
@@ -34,6 +37,7 @@ public enum VoiceBranch { Always, Split, Full }
   if(techniquePart<0||techniquePart>CharacterVoiceParts.LastPart||techniquePart!=0&&(!shout||characterShout))throw new InvalidDataException("Invalid technique voice part.");
   if(string.IsNullOrEmpty(id)||events?.keys==null||!Finite(volume)||volume<0||volume>2||!Finite(trimStart)||!Finite(trimEnd)||trimStart<0||trimEnd<0||trimEnd>0&&trimEnd<=trimStart||nativeSeat< -1||nativeSeat>3)throw new InvalidDataException("Invalid audio settings.");
   if(!shout&&(!Safe(bank)||!Safe(cue))||shout&&!string.IsNullOrEmpty(cue)&&!Safe(cue))throw new InvalidDataException("Missing or invalid audio source.");
+  if(External)ExternalEffectSound.Validate(this);
   int previous=-1;foreach(var key in events.keys){if(key==null||key.frame<0||key.frame<=previous)throw new InvalidDataException("Invalid audio trigger frames.");previous=key.frame;}
  }
  static bool Finite(float v)=>!float.IsNaN(v)&&!float.IsInfinity(v);
@@ -223,7 +227,7 @@ internal static class EffectAudioCatalog {
  internal static MotionObject Add(MotionMakerDocument doc,EffectAudioLayer layer,int frame,string name){
   var obj=new MotionObject{kind=MotionObjectKind.Audio,name=name,tracks=new()};layer.id=obj.id;layer.events.Put(frame,new MotionKey());doc.objects.Add(obj);doc.audio.Add(layer);return obj;
  }
- internal static string BankPath(string bank)=>Path.Combine(DumpDataManager.CommonPath,"sound_asset",bank+".awb");
+ internal static string BankPath(string bank)=>bank==ExternalEffectSound.Bank?bank:Path.Combine(DumpDataManager.CommonPath,"sound_asset",bank+".awb");
  internal static int VoicePart(string cue)=>CharacterVoiceParts.CuePart(cue);
  internal static string VoiceBase(string cue)=>VoicePart(cue)>0?cue.Substring(0,cue.Length-5):cue;
  internal static string VoiceCue(EffectAudioLayer layer,MotionMakerDocument doc,string current=null){

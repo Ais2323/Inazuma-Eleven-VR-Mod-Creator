@@ -305,7 +305,7 @@ end
  static byte[] Mix(List<Job> jobs,float duration){
   const int rate=48000,channels=2;int frames=Math.Max(1,(int)Math.Ceiling(duration*rate));var mix=new float[checked(frames*channels)];
   var cache=new Dictionary<string,VoicePreviewAudio.Result>();
-  foreach(var job in jobs){string key=job.bank+"|"+job.cue;if(!cache.TryGetValue(key,out var audio)){audio=EffectAudioSamples.Decode(job.bank,job.cue,CancellationToken.None)??throw new InvalidDataException("Audio cue not found: "+job.cue);if(cache.Count>=8)cache.Clear();cache[key]=audio;}
+  foreach(var job in jobs){string key=job.bank+"|"+job.cue;if(!cache.TryGetValue(key,out var audio)){audio=EffectAudioSamples.Decode(job.bank,job.cue,CancellationToken.None,job.layer)??throw new InvalidDataException("Audio cue not found: "+job.cue);if(cache.Count>=8)cache.Clear();cache[key]=audio;}
    var range=EffectAudioSamples.Range(job.layer,audio);int target=(int)Math.Round(job.time*rate);int count=Math.Min(frames-target,Math.Min((int)(job.limit*rate),(int)Math.Ceiling((range.end-range.start)*(double)rate/audio.SampleRate)));
    for(int f=0;f<count;f++){double source=range.start+f*(double)audio.SampleRate/rate;int a=Math.Min((int)source,range.end-1),b=Math.Min(a+1,range.end-1);float fraction=(float)(source-a);for(int c=0;c<channels;c++){int channel=Math.Min(c,audio.Channels-1);float sample=audio.Samples[a*audio.Channels+channel]*(1-fraction)+audio.Samples[b*audio.Channels+channel]*fraction;mix[(target+f)*channels+c]+=sample*job.layer.volume;}}
   }

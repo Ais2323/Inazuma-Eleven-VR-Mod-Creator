@@ -64,12 +64,14 @@ public sealed partial class UniformMakerController
         mainPanel.gameObject.SetActive(false); fbxBindingPanel.gameObject.SetActive(true);
         fbxScaleInput.SetTextWithoutNotify(settings.scale.ToString(CultureInfo.InvariantCulture));
         if (fbxFlipVToggle != null) fbxFlipVToggle.SetIsOnWithoutNotify(settings.flipV);
+        HumanoidBoneMapping.AddRemapButton(fbxBoneTemplate,fbxBoneContent,fbxRows);
         var boneChoices = new List<string> { LocalizationManager.GetText("UniformFbxUnassigned") }; boneChoices.AddRange(rig.Names);
         for (int i = 0; i < imported.Bones.Length; i++) {
             int index = i; var row = Instantiate(fbxBoneTemplate, fbxBoneContent, false); row.SetActive(true); fbxRows.Add(row);
             row.transform.Find("SourceName").GetComponent<Text>().text = imported.Bones[i].Name;
             var dropdown = row.transform.Find("Target").GetComponent<Dropdown>(); dropdown.ClearOptions(); dropdown.AddOptions(boneChoices);
             dropdown.SetValueWithoutNotify(rig.ByHash.TryGetValue(settings.bones[i].targetHash, out int bone) ? bone + 1 : 0);
+            HumanoidBoneMapping.Highlight(dropdown);
             dropdown.onValueChanged.AddListener(value => { settings.bones[index].targetHash = value == 0 ? 0 : rig.Hashes[value - 1]; RefreshFbxStatus(); });
         }
         InitializeFbxMeshBindings(imported, settings);

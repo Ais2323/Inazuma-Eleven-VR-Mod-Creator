@@ -9,7 +9,8 @@ using G4Composition;
 using UnityEngine;
 
 internal static class EffectAudioSamples {
- internal static VoicePreviewAudio.Result Decode(string bank,string cue,CancellationToken token){
+ internal static VoicePreviewAudio.Result Decode(string bank,string cue,CancellationToken token,EffectAudioLayer layer=null){
+  if(layer?.External==true)return ExternalEffectSound.Decode(layer,token);
   if(string.IsNullOrEmpty(bank)||string.IsNullOrEmpty(cue)||!File.Exists(bank))return null;
   var cues=new VoiceCueBank(Path.ChangeExtension(bank,".acb"));
   var clips=cues.ExactCue(cue);if(clips.Count==0)clips=cues.Cues(new[]{cue});
@@ -20,7 +21,7 @@ internal static class EffectAudioSamples {
  internal static VoicePreviewAudio.Result Decode(EffectAudioLayer layer,MotionMakerDocument doc,CancellationToken token){
   var speakers=layer.shout?EffectAudioCatalog.Speakers(layer,doc):new[]{-1};if(speakers.Length==0)return null;
   string bank=layer.shout?EffectAudioCatalog.VoiceBank(doc,speakers[0]):EffectAudioCatalog.BankPath(layer.bank);
-  return Decode(bank,layer.shout?EffectAudioCatalog.VoiceCue(layer,doc):layer.cue,token);
+  return Decode(bank,layer.shout?EffectAudioCatalog.VoiceCue(layer,doc):layer.cue,token,layer);
  }
  internal static (int start,int end) Range(EffectAudioLayer layer,VoicePreviewAudio.Result audio){
   int frames=audio.Samples.Length/audio.Channels;
@@ -50,7 +51,7 @@ internal sealed class EffectAudioPlayback:IDisposable {
     if(cancelled())yield break;string bank=null,cue=layer.shout?EffectAudioCatalog.VoiceCue(layer,span.doc,span.technique):layer.cue;
     try{bank=layer.shout?EffectAudioCatalog.VoiceBank(span.doc,seat):EffectAudioCatalog.BankPath(layer.bank);}catch(Exception e){AppLog.Warning("[Hissatsu audio] "+e.Message);}
     if(bank==null)continue;string key=bank+"|"+cue;if(cache.ContainsKey(key)||missing.Contains(key))continue;
-    var token=cancellation.Token;var task=Task.Run(()=>EffectAudioSamples.Decode(bank,cue,token),token);
+    var token=cancellation.Token;var task=Task.Run(()=>EffectAudioSamples.Decode(bank,cue,token,layer),token);
     while(!task.IsCompleted){if(cancelled())yield break;yield return null;}
     if(task.IsCanceled)yield break;if(task.IsFaulted){AppLog.Warning("[Hissatsu audio] "+task.Exception.GetBaseException().Message);continue;}
     if(task.Result==null){missing.Add(key);continue;}if(cache.Count>=16)cache.Clear();cache[key]=task.Result;
@@ -90,7 +91,7 @@ internal sealed class EffectAudioPlayback:IDisposable {
    if(string.IsNullOrEmpty(bank))return;
    string key=bank+"|"+cue;if(missing.Contains(key))return;
    if(!cache.TryGetValue(key,out var data)){
-    data=await Task.Run(()=>EffectAudioSamples.Decode(bank,cue,token),token);
+    data=await Task.Run(()=>EffectAudioSamples.Decode(bank,cue,token,layer),token);
     if(disposed||version!=generation||owner==null)return;
     if(data==null){missing.Add(key);AppLog.Info("[Hissatsu audio] No matching cue; skipped: "+cue);return;}
     if(cache.Count>=16)cache.Clear();cache[key]=data;

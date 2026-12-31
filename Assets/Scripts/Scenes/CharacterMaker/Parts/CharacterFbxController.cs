@@ -85,6 +85,7 @@ public sealed class CharacterFbxController : MonoBehaviour
             choices[i]=match>=0?match:targets.Length==1?0:-1;
             AddRow(meshTemplate,meshContent,mesh.Name,meshOptions,choices[i]+1,v=>{choices[index]=v-1;Refresh();});
         }
+        HumanoidBoneMapping.AddRemapButton(boneTemplate,boneContent,rows);
         var boneOptions=new List<string>{LocalizationUnassigned()};boneOptions.AddRange(rig.Names);
         for(int i=0;i<reader.Bones.Length;i++) {
             int index=i;int at=rig.ByHash.TryGetValue(bound.bones[i].targetHash,out int bone)?bone+1:0;
@@ -98,6 +99,7 @@ public sealed class CharacterFbxController : MonoBehaviour
         var row=Instantiate(template,parent,false);rows.Add(row);row.SetActive(true);
         row.transform.Find("SourceName").GetComponent<Text>().text=name;
         var dropdown=row.transform.Find("Target").GetComponent<Dropdown>();dropdown.ClearOptions();dropdown.AddOptions(options);dropdown.SetValueWithoutNotify(value);dropdown.onValueChanged.AddListener(v=>changed(v));
+        if(parent==boneContent)HumanoidBoneMapping.Highlight(dropdown);
     }
     void Refresh() {
         if(settings==null)return;

@@ -1,0 +1,158 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 75ec54e5605a4ad8aaafab6eb29b1f5e, type: 3}
+  m_Name: HumanoidBoneMapping
+  rules:
+  - human: Hips
+    game: c_c_1_0
+    aliases: [pelvis, hip, waist]
+  - human: Spine
+    game: c_c_1_1
+    aliases: [spine01, chest, spine1, spine2, upperchest]
+  - human: Neck
+    game: c_n_1_0
+    aliases: [neck01]
+  - human: Head
+    game: c_head_1_0
+    aliases: [head01]
+  - human: LeftShoulder
+    game: l_s_1_0
+    aliases: [lshoulder, shoulderl, Leftshoulder, shoulderLeft, lclavicle, claviclel, Leftclavicle, clavicleLeft]
+  - human: LeftUpperArm
+    game: l_a_1_0
+    aliases: [lupperarm, upperarml, Leftupperarm, upperarmLeft, larm, arml, Leftarm, armLeft]
+  - human: LeftLowerArm
+    game: l_a_1_1
+    aliases: [llowerarm, lowerarml, Leftlowerarm, lowerarmLeft, lforearm, forearml, Leftforearm, forearmLeft]
+  - human: LeftHand
+    game: l_w_1_0
+    aliases: [lhand, handl, Lefthand, handLeft, lwrist, wristl, Leftwrist, wristLeft]
+  - human: LeftUpperLeg
+    game: l_l_1_0
+    aliases: [lupperleg, upperlegl, Leftupperleg, upperlegLeft, lupleg, uplegl, Leftupleg, uplegLeft, lthigh, thighl, Leftthigh, thighLeft]
+  - human: LeftLowerLeg
+    game: l_l_1_1
+    aliases: [llowerleg, lowerlegl, Leftlowerleg, lowerlegLeft, lleg, legl, Leftleg, legLeft, lcalf, calfl, Leftcalf, calfLeft, lshin, shinl, Leftshin, shinLeft]
+  - human: LeftFoot
+    game: l_foot_1_0
+    aliases: [lfoot, footl, Leftfoot, footLeft, lankle, anklel, Leftankle, ankleLeft]
+  - human: LeftToes
+    game: l_foot_1_1
+    aliases: [ltoe, toel, Lefttoe, toeLeft, ltoes, toesl, Lefttoes, toesLeft, ltoebase, toebasel, Lefttoebase, toebaseLeft]
+  - human: LeftThumbProximal
+    game: l_thb_1_0
+    aliases: [lHandThumb1, HandThumb1l, LeftHandThumb1, HandThumb1Left, lThumb1, Thumb1l, LeftThumb1, Thumb1Left, lThumb01, Thumb01l, LeftThumb01, Thumb01Left, lthumb01, thumb01l, Leftthumb01, thumb01Left]
+  - human: LeftThumbIntermediate
+    game: l_thb_1_1
+    aliases: [lHandThumb2, HandThumb2l, LeftHandThumb2, HandThumb2Left, lThumb2, Thumb2l, LeftThumb2, Thumb2Left, lThumb02, Thumb02l, LeftThumb02, Thumb02Left, lthumb02, thumb02l, Leftthumb02, thumb02Left]
+  - human: LeftThumbDistal
+    game: l_thb_1_2
+    aliases: [lHandThumb3, HandThumb3l, LeftHandThumb3, HandThumb3Left, lThumb3, Thumb3l, LeftThumb3, Thumb3Left, lThumb03, Thumb03l, LeftThumb03, Thumb03Left, lthumb03, thumb03l, Leftthumb03, thumb03Left]
+  - human: LeftIndexProximal
+    game: l_idx_1_0
+    aliases: [lHandIndex1, HandIndex1l, LeftHandIndex1, HandIndex1Left, lIndex1, Index1l, LeftIndex1, Index1Left, lIndex01, Index01l, LeftIndex01, Index01Left, lfIndex01, fIndex01l, LeftfIndex01, fIndex01Left]
+  - human: LeftIndexIntermediate
+    game: l_idx_1_1
+    aliases: [lHandIndex2, HandIndex2l, LeftHandIndex2, HandIndex2Left, lIndex2, Index2l, LeftIndex2, Index2Left, lIndex02, Index02l, LeftIndex02, Index02Left, lfIndex02, fIndex02l, LeftfIndex02, fIndex02Left]
+  - human: LeftIndexDistal
+    game: l_idx_1_2
+    aliases: [lHandIndex3, HandIndex3l, LeftHandIndex3, HandIndex3Left, lIndex3, Index3l, LeftIndex3, Index3Left, lIndex03, Index03l, LeftIndex03, Index03Left, lfIndex03, fIndex03l, LeftfIndex03, fIndex03Left]
+  - human: LeftMiddleProximal
+    game: l_mid_1_0
+    aliases: [lHandMiddle1, HandMiddle1l, LeftHandMiddle1, HandMiddle1Left, lMiddle1, Middle1l, LeftMiddle1, Middle1Left, lMiddle01, Middle01l, LeftMiddle01, Middle01Left, lfMiddle01, fMiddle01l, LeftfMiddle01, fMiddle01Left]
+  - human: LeftMiddleIntermediate
+    game: l_mid_1_1
+    aliases: [lHandMiddle2, HandMiddle2l, LeftHandMiddle2, HandMiddle2Left, lMiddle2, Middle2l, LeftMiddle2, Middle2Left, lMiddle02, Middle02l, LeftMiddle02, Middle02Left, lfMiddle02, fMiddle02l, LeftfMiddle02, fMiddle02Left]
+  - human: LeftMiddleDistal
+    game: l_mid_1_2
+    aliases: [lHandMiddle3, HandMiddle3l, LeftHandMiddle3, HandMiddle3Left, lMiddle3, Middle3l, LeftMiddle3, Middle3Left, lMiddle03, Middle03l, LeftMiddle03, Middle03Left, lfMiddle03, fMiddle03l, LeftfMiddle03, fMiddle03Left]
+  - human: LeftRingProximal
+    game: l_rng_1_0
+    aliases: [lHandRing1, HandRing1l, LeftHandRing1, HandRing1Left, lRing1, Ring1l, LeftRing1, Ring1Left, lRing01, Ring01l, LeftRing01, Ring01Left, lfRing01, fRing01l, LeftfRing01, fRing01Left]
+  - human: LeftRingIntermediate
+    game: l_rng_1_1
+    aliases: [lHandRing2, HandRing2l, LeftHandRing2, HandRing2Left, lRing2, Ring2l, LeftRing2, Ring2Left, lRing02, Ring02l, LeftRing02, Ring02Left, lfRing02, fRing02l, LeftfRing02, fRing02Left]
+  - human: LeftRingDistal
+    game: l_rng_1_2
+    aliases: [lHandRing3, HandRing3l, LeftHandRing3, HandRing3Left, lRing3, Ring3l, LeftRing3, Ring3Left, lRing03, Ring03l, LeftRing03, Ring03Left, lfRing03, fRing03l, LeftfRing03, fRing03Left]
+  - human: LeftLittleProximal
+    game: l_pky_1_0
+    aliases: [lHandPinky1, HandPinky1l, LeftHandPinky1, HandPinky1Left, lPinky1, Pinky1l, LeftPinky1, Pinky1Left, lPinky01, Pinky01l, LeftPinky01, Pinky01Left, lLittle1, Little1l, LeftLittle1, Little1Left, lLittle01, Little01l, LeftLittle01, Little01Left, lfPinky01, fPinky01l, LeftfPinky01, fPinky01Left]
+  - human: LeftLittleIntermediate
+    game: l_pky_1_1
+    aliases: [lHandPinky2, HandPinky2l, LeftHandPinky2, HandPinky2Left, lPinky2, Pinky2l, LeftPinky2, Pinky2Left, lPinky02, Pinky02l, LeftPinky02, Pinky02Left, lLittle2, Little2l, LeftLittle2, Little2Left, lLittle02, Little02l, LeftLittle02, Little02Left, lfPinky02, fPinky02l, LeftfPinky02, fPinky02Left]
+  - human: LeftLittleDistal
+    game: l_pky_1_2
+    aliases: [lHandPinky3, HandPinky3l, LeftHandPinky3, HandPinky3Left, lPinky3, Pinky3l, LeftPinky3, Pinky3Left, lPinky03, Pinky03l, LeftPinky03, Pinky03Left, lLittle3, Little3l, LeftLittle3, Little3Left, lLittle03, Little03l, LeftLittle03, Little03Left, lfPinky03, fPinky03l, LeftfPinky03, fPinky03Left]
+  - human: RightShoulder
+    game: r_s_1_0
+    aliases: [rshoulder, shoulderr, Rightshoulder, shoulderRight, rclavicle, clavicler, Rightclavicle, clavicleRight]
+  - human: RightUpperArm
+    game: r_a_1_0
+    aliases: [rupperarm, upperarmr, Rightupperarm, upperarmRight, rarm, armr, Rightarm, armRight]
+  - human: RightLowerArm
+    game: r_a_1_1
+    aliases: [rlowerarm, lowerarmr, Rightlowerarm, lowerarmRight, rforearm, forearmr, Rightforearm, forearmRight]
+  - human: RightHand
+    game: r_w_1_0
+    aliases: [rhand, handr, Righthand, handRight, rwrist, wristr, Rightwrist, wristRight]
+  - human: RightUpperLeg
+    game: r_l_1_0
+    aliases: [rupperleg, upperlegr, Rightupperleg, upperlegRight, rupleg, uplegr, Rightupleg, uplegRight, rthigh, thighr, Rightthigh, thighRight]
+  - human: RightLowerLeg
+    game: r_l_1_1
+    aliases: [rlowerleg, lowerlegr, Rightlowerleg, lowerlegRight, rleg, legr, Rightleg, legRight, rcalf, calfr, Rightcalf, calfRight, rshin, shinr, Rightshin, shinRight]
+  - human: RightFoot
+    game: r_foot_1_0
+    aliases: [rfoot, footr, Rightfoot, footRight, rankle, ankler, Rightankle, ankleRight]
+  - human: RightToes
+    game: r_foot_1_1
+    aliases: [rtoe, toer, Righttoe, toeRight, rtoes, toesr, Righttoes, toesRight, rtoebase, toebaser, Righttoebase, toebaseRight]
+  - human: RightThumbProximal
+    game: r_thb_1_0
+    aliases: [rHandThumb1, HandThumb1r, RightHandThumb1, HandThumb1Right, rThumb1, Thumb1r, RightThumb1, Thumb1Right, rThumb01, Thumb01r, RightThumb01, Thumb01Right, rthumb01, thumb01r, Rightthumb01, thumb01Right]
+  - human: RightThumbIntermediate
+    game: r_thb_1_1
+    aliases: [rHandThumb2, HandThumb2r, RightHandThumb2, HandThumb2Right, rThumb2, Thumb2r, RightThumb2, Thumb2Right, rThumb02, Thumb02r, RightThumb02, Thumb02Right, rthumb02, thumb02r, Rightthumb02, thumb02Right]
+  - human: RightThumbDistal
+    game: r_thb_1_2
+    aliases: [rHandThumb3, HandThumb3r, RightHandThumb3, HandThumb3Right, rThumb3, Thumb3r, RightThumb3, Thumb3Right, rThumb03, Thumb03r, RightThumb03, Thumb03Right, rthumb03, thumb03r, Rightthumb03, thumb03Right]
+  - human: RightIndexProximal
+    game: r_idx_1_0
+    aliases: [rHandIndex1, HandIndex1r, RightHandIndex1, HandIndex1Right, rIndex1, Index1r, RightIndex1, Index1Right, rIndex01, Index01r, RightIndex01, Index01Right, rfIndex01, fIndex01r, RightfIndex01, fIndex01Right]
+  - human: RightIndexIntermediate
+    game: r_idx_1_1
+    aliases: [rHandIndex2, HandIndex2r, RightHandIndex2, HandIndex2Right, rIndex2, Index2r, RightIndex2, Index2Right, rIndex02, Index02r, RightIndex02, Index02Right, rfIndex02, fIndex02r, RightfIndex02, fIndex02Right]
+  - human: RightIndexDistal
+    game: r_idx_1_2
+    aliases: [rHandIndex3, HandIndex3r, RightHandIndex3, HandIndex3Right, rIndex3, Index3r, RightIndex3, Index3Right, rIndex03, Index03r, RightIndex03, Index03Right, rfIndex03, fIndex03r, RightfIndex03, fIndex03Right]
+  - human: RightMiddleProximal
+    game: r_mid_1_0
+    aliases: [rHandMiddle1, HandMiddle1r, RightHandMiddle1, HandMiddle1Right, rMiddle1, Middle1r, RightMiddle1, Middle1Right, rMiddle01, Middle01r, RightMiddle01, Middle01Right, rfMiddle01, fMiddle01r, RightfMiddle01, fMiddle01Right]
+  - human: RightMiddleIntermediate
+    game: r_mid_1_1
+    aliases: [rHandMiddle2, HandMiddle2r, RightHandMiddle2, HandMiddle2Right, rMiddle2, Middle2r, RightMiddle2, Middle2Right, rMiddle02, Middle02r, RightMiddle02, Middle02Right, rfMiddle02, fMiddle02r, RightfMiddle02, fMiddle02Right]
+  - human: RightMiddleDistal
+    game: r_mid_1_2
+    aliases: [rHandMiddle3, HandMiddle3r, RightHandMiddle3, HandMiddle3Right, rMiddle3, Middle3r, RightMiddle3, Middle3Right, rMiddle03, Middle03r, RightMiddle03, Middle03Right, rfMiddle03, fMiddle03r, RightfMiddle03, fMiddle03Right]
+  - human: RightRingProximal
+    game: r_rng_1_0
+    aliases: [rHandRing1, HandRing1r, RightHandRing1, HandRing1Right, rRing1, Ring1r, RightRing1, Ring1Right, rRing01, Ring01r, RightRing01, Ring01Right, rfRing01, fRing01r, RightfRing01, fRing01Right]
+  - human: RightRingIntermediate
+    game: r_rng_1_1
+    aliases: [rHandRing2, HandRing2r, RightHandRing2, HandRing2Right, rRing2, Ring2r, RightRing2, Ring2Right, rRing02, Ring02r, RightRing02, Ring02Right, rfRing02, fRing02r, RightfRing02, fRing02Right]
+  - human: RightRingDistal
+    game: r_rng_1_2
+    aliases: [rHandRing3, HandRing3r, RightHandRing3, HandRing3Right, rRing3, Ring3r, RightRing3, Ring3Right, rRing03, Ring03r, RightRing03, Ring03Right, rfRing03, fRing03r, RightfRing03, fRing03Right]
+  - human: RightLittleProximal
+    game: r_pky_1_0
+    aliases: [rHandPinky1, HandPinky1r, RightHandPinky1, HandPinky1Right, rPinky1, Pinky1r, RightPinky1, Pinky1Right, rPinky01, Pinky01r, RightPinky01, Pinky01Right, rLittle1, Little1r, RightLittle1, Little1Right, rLittle01, Little01r, RightLittle01, Little01Right, rfPinky01, fPinky01r, RightfPinky01, fPinky01Right]
+  - human: RightLittleIntermediate
+    game: r_pky_1_1
+    aliases: [rHandPinky2, HandPinky2r, RightHandPinky2, HandPinky2Right, rPinky2, Pinky2r, RightPinky2, Pinky2Right, rPinky02, Pinky02r, RightPinky02, Pinky02Right, rLittle2, Little2r, RightLittle2, Little2Right, rLittle02, Little02r, RightLittle02, Little02Right, rfPinky02, fPinky02r, RightfPinky02, fPinky02Right]
+  - human: RightLittleDistal
+    game: r_pky_1_2
+    aliases: [rHandPinky3, HandPinky3r, RightHandPinky3, HandPinky3Right, rPinky3, Pinky3r, RightPinky3, Pinky3Right, rPinky03, Pinky03r, RightPinky03, Pinky03Right, rLittle3, Little3r, RightLittle3, Little3Right, rLittle03, Little03r, RightLittle03, Little03Right, rfPinky03, fPinky03r, RightfPinky03, fPinky03Right]

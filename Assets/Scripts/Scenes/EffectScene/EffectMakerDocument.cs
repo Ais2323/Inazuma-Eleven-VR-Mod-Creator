@@ -5,6 +5,7 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  internal void Validate(){if(string.IsNullOrEmpty(slot)||extension!=".png"&&extension!=".dds"||width<1||height<1||string.IsNullOrEmpty(bytesBase64))throw new InvalidDataException("Invalid effect texture override.");Convert.FromBase64String(bytesBase64);}
 }
 [Serializable] public sealed class EffectLayer {
+    internal EffectLayer ShallowCopy()=>(EffectLayer)MemberwiseClone();
  // Editor assemblies are independent of the native EV resource-cache group.
  public bool assembly;public string assemblyId;public EffectFollow follow;
  public string followObject,followBone;public MotionKey assemblyReference=new(),attachmentReference=new();
@@ -19,6 +20,7 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  public MotionKey materialPlacement;
  public bool fbxBoneLockInitialized;
  public bool fbxAnimatedRig;
+ public int fbxResource;
  public string fbxName,fbxBase64;public bool IsFbx=>!string.IsNullOrEmpty(fbxBase64);
  public bool quad;public bool IsCustom=>quad||IsFbx;
  public bool animationBaked;public MotionTrack initialPlacement,nativePlacement;
@@ -41,9 +43,10 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  }
 }
 [Serializable] public sealed class EffectMakerDocument {
+    internal EffectMakerDocument ShallowCopy()=>(EffectMakerDocument)MemberwiseClone();
  public int version=1;public MotionMakerDocument motion;
  public void Validate(){if(version!=1||motion==null||!motion.effectWorkspace)throw new InvalidDataException("Invalid EffectMaker document.");motion.Validate();}
- public EffectMakerDocument Copy()=>JsonUtility.FromJson<EffectMakerDocument>(JsonUtility.ToJson(this));
+ public EffectMakerDocument Copy()=>MotionArchive.Copy(this);
  public static EffectMakerDocument Read(string path){var d=ImportedImageLibrary.Deserialize<EffectMakerDocument>(File.ReadAllText(path));if(d==null)throw new InvalidDataException("Empty effect file.");MotionCast.UpgradePartners(d.motion);d.Validate();return d;}
  public void Write(string path){Validate();File.WriteAllText(path,ImportedImageLibrary.Serialize(this),new UTF8Encoding(false));}
  internal static MotionMakerDocument WithMotion(MotionMakerDocument motion,MotionMakerDocument previous=null){

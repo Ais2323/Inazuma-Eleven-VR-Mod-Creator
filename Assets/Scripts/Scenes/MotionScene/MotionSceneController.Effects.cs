@@ -17,7 +17,7 @@ public sealed partial class MotionSceneController {
  internal void ChangeEffects(Action action){Edit(action);}
  internal void SynchronizeEffects(Action action,Action ready=null){if(Loading.IsRunning)return;BeginEdit();action();Loading.Run(()=>Prepare());IEnumerator Prepare(){yield return FinishObjectEdit();ready?.Invoke();}}
  internal void LoadEffects(MotionMakerDocument value)=>RunLoad(value,null);
- internal void MarkEffectsSaved(){saved=JsonUtility.ToJson(doc);}
+ internal void MarkEffectsSaved(){saved=MotionArchive.Save(doc);}
  internal void ConfirmEffects(Action action)=>Confirm(action);
  internal void CollapseEffectAssembly(string id)=>collapsedEffectGroups.Add(id);
  internal IEnumerator InitializeEffects()=>Effects.Initialize();
