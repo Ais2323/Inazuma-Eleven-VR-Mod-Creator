@@ -15,8 +15,11 @@ namespace G4Composition
         internal static string Folder => SettingManager.Settings.TryGetValue(PathKey, out string value) ? value ?? "" : "";
         static readonly string[] Packages = { "VictoryRoadDeluxe", "InazumaFantasy" };
         static readonly Regex CharacterFile = new Regex(@"(?:^|/)Characters/Series/(?:[^/]+/)*(c[0-9]{8})(?:_([^/]*))?\.toml$", RegexOptions.IgnoreCase);
-        // Read inline stats only from character parameter sections, never skills or Miximax.
-        static readonly Regex Sections = new Regex(@"(?m)^[ \t]*\[(?:edit|add)(?:\.cards\.(\w+))?\.param\][^\n]*\n((?:(?![ \t]*\[)[^\n]*\n)*)");
+        // New character files put defaults at the root and use [cards.<name>.param].
+        // Keep legacy [edit.param], [add.param] and their card overrides separate.
+        static readonly Regex Sections = new Regex(
+            @"(?m)(?:^[ \t]*\[(?:(?:edit|add)\.param|(?:(?:edit|add)\.)?cards\.(?<card>\w+)\.param)\][^\n]*\n|\A)" +
+            @"(?<body>(?:(?![ \t]*\[)[^\n]*\n)*)");
         static readonly Regex Stats = new Regex(@"(?m)^[ \t]*stats\s*=\s*\{([^{}]*)\}");
         static readonly Regex Field = new Regex(@"(?:^|,)\s*(\w+)\s*=\s*([0-9]+)\s*(?=,|$)");
         static readonly Dictionary<string, int[]> values = new(StringComparer.OrdinalIgnoreCase);
@@ -85,7 +88,7 @@ namespace G4Composition
             // _5000_ files describe separate characters with the same filename prefix.
             if (file.Groups[2].Value.StartsWith("5000_", StringComparison.Ordinal)) return;
             foreach (Match section in Sections.Matches(text + "\n")) {
-                var stats = Stats.Match(section.Groups[2].Value);
+                var stats = Stats.Match(section.Groups["body"].Value);
                 if (!stats.Success) continue;
                 int mask = 0;
                 var row = new int[8];
@@ -94,7 +97,8 @@ namespace G4Composition
                     if (i >= 0 && int.TryParse(field.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out row[i]))
                         mask |= 1 << i;
                 }
-                if (mask == 255) values[file.Groups[1].Value + "/" + section.Groups[1].Value] = row;
+                string card = section.Groups["card"].Value;
+                if (mask == 255) values[file.Groups[1].Value + "/" + card] = row;
             }
         }
     }

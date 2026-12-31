@@ -12,6 +12,8 @@ public enum ModExportType { Viola, InazumaFantasy }
 
 public partial class MergeManager : MonoBehaviour
 {
+    static string ModPrefix(string modName) =>
+        new string(modName.Select(c => c < 32 || "<>:\"/\\|?*".Contains(c) || char.IsWhiteSpace(c) ? '_' : c).ToArray()).Trim(' ', '.', '_');
     public GameObject SelectBarPrefab;
     public Transform SelectBarContentParent;
     public InputField modNameInput;
@@ -54,7 +56,13 @@ public partial class MergeManager : MonoBehaviour
         Loading.UpdateProgress(35);
         yield return null;
         string modRoot = null;
-        yield return ExportModSteps(modName, folders[0], documents, uniforms, exportType, skills, value => modRoot = value, info);
+        FantasyManualCatalogNumbers.Inspection inspection = null;
+        if (exportType == ModExportType.InazumaFantasy && skills.Any(s => s.isNew)) {
+            if (catalogScan == null) throw new InvalidDataException(catalogError);
+            while (!catalogScan.IsCompleted) yield return null;
+            inspection = catalogScan.GetAwaiter().GetResult();
+        }
+        yield return ExportModSteps(modName, folders[0], documents, uniforms, exportType, skills, value => modRoot = value, info, inspection);
         AppLog.Result("Mod exported: " + modRoot);
         Loading.UpdateProgress(100);
     }
@@ -66,12 +74,13 @@ public partial class MergeManager : MonoBehaviour
         return result;
     }
     internal static System.Collections.IEnumerator ExportModSteps(string modName, string parent, IEnumerable<CharacterMakerDocument> documents,
-        IEnumerable<UniformMakerDocument> uniforms, ModExportType exportType, IEnumerable<HissatsuMakerDocument> skills, Action<string> ready, ModInfoDocument settings = null)
+        IEnumerable<UniformMakerDocument> uniforms, ModExportType exportType, IEnumerable<HissatsuMakerDocument> skills, Action<string> ready, ModInfoDocument settings = null,
+        FantasyManualCatalogNumbers.Inspection inspection = null)
     {
         if (!Enum.IsDefined(typeof(ModExportType), exportType)) throw new ArgumentOutOfRangeException(nameof(exportType));
         modName = (modName ?? "").Trim();
         if (string.IsNullOrWhiteSpace(modName)) throw new InvalidDataException("請輸入模組名稱。");
-        string prefix = new string(modName.Select(c => c < 32 || "<>:\"/\\|?*".Contains(c) || char.IsWhiteSpace(c) ? '_' : c).ToArray()).Trim(' ', '.', '_');
+        string prefix = ModPrefix(modName);
         if (string.IsNullOrWhiteSpace(prefix)) throw new InvalidDataException("模組名稱沒有可用的資料夾字元。");
         string directory = Path.GetFullPath(parent);
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException(directory);
@@ -113,7 +122,7 @@ public partial class MergeManager : MonoBehaviour
                     UniformMakerExporter.WriteFantasyUniformResources(data, stage, modName, preserveCharacterData: characters.Length > 0);
                 if (characters.Length > 0)
                     CharacterFantasyExporter.WriteResources(characters, characterIds, data, stage, series, force);
-                yield return HissatsuFantasyExporter.ExportSteps(moves, stage, prefix, force ? series : null);
+                yield return HissatsuFantasyExporter.ExportSteps(moves, stage, prefix, force ? series : null, settings, inspection);
                 Loading.UpdateText("Package mod " + modName);Loading.UpdateProgress(92);
                 yield return null;
                 WriteFantasyPackage(stage, data, prefix, modName, settings, force ? series : null);

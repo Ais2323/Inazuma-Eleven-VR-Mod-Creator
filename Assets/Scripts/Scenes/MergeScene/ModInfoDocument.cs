@@ -14,6 +14,18 @@ public sealed class ModInfoDocument
     public string gameVersion = "", modLink = "", description = "Created with Inazuma Eleven VR Mod Creator";
     public ModExportType exportType;
     public bool forceSeries;
+    public string manualCatalogId = "";
+    public int[] ValidateCatalogId()
+    {
+        if (string.IsNullOrWhiteSpace(manualCatalogId)) return Array.Empty<int>();
+        var seen = new HashSet<int>();
+        return manualCatalogId.Split(',', '，').Select(token => {
+            if (!int.TryParse(token.Trim(), System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out int n) || n < 1 || n > 8191 || !seen.Add(n))
+                throw new InvalidDataException(LocalizationManager.GetText("InvalidCatalogId", "MergeScene"));
+            return n;
+        }).ToArray();
+    }
     public Dictionary<string,string> seriesNames = new Dictionary<string,string>();
     public byte[] icon, iconOff;
     public byte[] InactiveIcon() => iconOff ?? (icon == null ? null : ConvertIcon(icon, true));
@@ -27,6 +39,10 @@ public sealed class ModInfoDocument
             throw new InvalidDataException("Invalid .infomaker file: " + path);
         doc.modName ??= "";
         doc.author ??= "";
+        // Legacy numeric zero meant automatic. Keep draft text, even "0", editable.
+        if (doc.manualCatalogId == null ||
+            (data["manualCatalogId"]?.Type == Newtonsoft.Json.Linq.JTokenType.Integer && doc.manualCatalogId == "0"))
+            doc.manualCatalogId = "";
         doc.gameVersion ??= "";
         doc.modLink ??= "";
         doc.description ??= "";

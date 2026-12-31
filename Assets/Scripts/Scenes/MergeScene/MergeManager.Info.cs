@@ -31,6 +31,60 @@ public partial class MergeManager
     InputField Field(string key) => infoScroll.content.Find(key).GetComponent<InputField>();
     static string T(string key) => LocalizationManager.GetText(key, "MergeScene");
 
+    Text catalogStatus;
+    System.Threading.Tasks.Task<FantasyManualCatalogNumbers.Inspection> catalogScan;
+    HissatsuMakerDocument[] catalogSkills = Array.Empty<HissatsuMakerDocument>();
+    string catalogError, skillError;
+
+    async void PrepareCatalog()
+    {
+        try {
+            catalogScan = FantasyManualCatalogNumbers.InspectAsync();
+            await catalogScan;
+        } catch (Exception e) {
+            catalogError = e.Message;
+        }
+        if (this && catalogStatus) CheckCatalogId();
+    }
+
+    void ShowCatalogStatus(string message, bool warning = false)
+    {
+        catalogStatus.text = message ?? "";
+        catalogStatus.color = warning ? new Color(1f,.72f,.27f) : Color.white;
+        catalogStatus.gameObject.SetActive(!string.IsNullOrEmpty(message));
+        if (catalogStatus.gameObject.activeSelf) {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(infoScroll.content);
+            catalogStatus.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,
+                Mathf.Max(22, Mathf.Ceil(catalogStatus.preferredHeight) + 4));
+        }
+        Resize(infoScroll.content);
+    }
+
+    void CheckCatalogId()
+    {
+        bool automatic = string.IsNullOrWhiteSpace(info.manualCatalogId);
+        if (!Fantasy || (automatic && (catalogSkills.Length == 0 || string.IsNullOrWhiteSpace(info.modName)))) {
+            if (catalogStatus.gameObject.activeSelf) ShowCatalogStatus(null);
+            return;
+        }
+        try {
+            var ids = info.ValidateCatalogId();
+            if (catalogError != null || skillError != null) {
+                ShowCatalogStatus(catalogError ?? skillError, true);
+                return;
+            }
+            if (catalogScan == null || !catalogScan.IsCompleted) {
+                if (!catalogStatus.gameObject.activeSelf) ShowCatalogStatus(T("CatalogChecking"));
+                return;
+            }
+            var result = catalogScan.GetAwaiter().GetResult();
+            string status = result.Status(ModPrefix(info.modName.Trim()), ids, catalogSkills, out bool conflict);
+            ShowCatalogStatus(status, conflict);
+        } catch (Exception e) {
+            ShowCatalogStatus(e.Message, true);
+        }
+    }
+
     void Start()
     {
         browseButton.onClick.AddListener(() => Loading.Perform(() => {
@@ -44,6 +98,28 @@ public partial class MergeManager
         });
         saveButton.onClick.AddListener(() => Loading.Perform(SaveInfo, "LoadingSave"));
         var content = infoScroll.content;
+        int index = content.Find("DescriptionLabel").GetSiblingIndex();
+        var numberLabel = Instantiate(content.Find("AuthorLabel"), content);
+        numberLabel.name = "CatalogIdLabel";
+        numberLabel.SetSiblingIndex(index);
+        LocalizationObject.BindText(numberLabel.GetComponent<Text>(), "CatalogId", "MergeScene");
+        var number = Instantiate(Field("Author"), content);
+        number.name = "CatalogId";
+        number.transform.SetSiblingIndex(index + 1);
+        number.contentType = InputField.ContentType.Standard;
+        number.characterLimit = 0;
+        catalogStatus = new GameObject("CatalogStatus", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+        catalogStatus.transform.SetParent(content, false);
+        catalogStatus.transform.SetSiblingIndex(index + 2);
+        catalogStatus.font = number.textComponent.font;
+        catalogStatus.fontSize = 16;
+        catalogStatus.supportRichText = false;
+        catalogStatus.raycastTarget = false;
+        catalogStatus.gameObject.SetActive(false);
+        number.onValueChanged.AddListener(value => {
+            info.manualCatalogId = value;
+            CheckCatalogId();
+        });
         language = content.Find("Language").GetComponent<Dropdown>();
         language.ClearOptions();
         language.AddOptions(new List<string> { "Deutsch", "English", "Español", "Français", "Italiano", "日本語", "Português", "简体中文", "繁體中文" });
@@ -92,7 +168,7 @@ public partial class MergeManager
             field.placeholder.gameObject.SetActive(false);
             field.placeholder = null;
         }
-        modNameInput.onValueChanged.AddListener(v => info.modName = v);
+        modNameInput.onValueChanged.AddListener(v => { info.modName = v; CheckCatalogId(); });
         Field("Author").onValueChanged.AddListener(v => info.author = v);
         Field("Version").onValueChanged.AddListener(v => { if (Fantasy) info.fantasyVersion = v; else info.violaVersion = v; });
         Field("GameVersion").onValueChanged.AddListener(v => info.gameVersion = v);
@@ -103,6 +179,7 @@ public partial class MergeManager
         info.modName = modNameInput.text;
         info.exportType = (ModExportType)exportTypeDropdown.value;
         ApplyInfo(info, null);
+        PrepareCatalog();
         ResizeList();
     }
 
@@ -111,9 +188,10 @@ public partial class MergeManager
         Field("Version").SetTextWithoutNotify(Fantasy ? info.fantasyVersion : info.violaVersion);
         foreach (string name in new[] { "ModLink", "ModLinkLabel", "GameVersion", "GameVersionLabel" })
             infoScroll.content.Find(name).gameObject.SetActive(!Fantasy);
-        foreach (string name in new[] { "Description", "DescriptionLabel", "Language", "SeriesName", "SeriesNameLabel", "Translate", "Icon", "ForceSeries" })
+        foreach (string name in new[] { "CatalogId", "CatalogIdLabel", "Description", "DescriptionLabel", "Language", "SeriesName", "SeriesNameLabel", "Translate", "Icon", "ForceSeries" })
             infoScroll.content.Find(name).gameObject.SetActive(Fantasy);
         UpdateIconLayout();
+        CheckCatalogId();
         infoScroll.verticalNormalizedPosition = 1;
     }
 
@@ -132,7 +210,20 @@ public partial class MergeManager
         content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, LayoutUtility.GetPreferredHeight(content));
     }
 
-    void ResizeList() => Resize((RectTransform)SelectBarContentParent);
+    void ResizeList()
+    {
+        Resize((RectTransform)SelectBarContentParent);
+        try {
+            catalogSkills = SelectBarContentParent.GetComponentsInChildren<SelectBarController>(true)
+                .Select(row => row.path)
+                .Where(p => string.Equals(Path.GetExtension(p), ".hissatsumaker", StringComparison.OrdinalIgnoreCase))
+                .Select(FantasyManualCatalogNumbers.NewSkill).Where(s => s != null).ToArray();
+            skillError = null;
+        } catch (Exception e) {
+            skillError = e.Message;
+        }
+        CheckCatalogId();
+    }
     void ShowName() => Field("SeriesName").SetTextWithoutNotify(info.seriesNames.TryGetValue(Locale, out var v) ? v : "");
 
     void ApplyInfo(ModInfoDocument doc, string path)
@@ -142,6 +233,7 @@ public partial class MergeManager
         modNameInput.SetTextWithoutNotify(doc.modName);
         exportTypeDropdown.SetValueWithoutNotify((int)doc.exportType);
         Field("Author").SetTextWithoutNotify(doc.author);
+        Field("CatalogId").SetTextWithoutNotify(doc.manualCatalogId);
         Field("GameVersion").SetTextWithoutNotify(doc.gameVersion);
         Field("ModLink").SetTextWithoutNotify(doc.modLink);
         Field("Description").SetTextWithoutNotify(doc.description);

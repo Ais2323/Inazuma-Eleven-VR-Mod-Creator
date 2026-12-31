@@ -109,7 +109,8 @@ internal static class HissatsuFantasyExporter
     internal static void Export(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace)
     { Drain(ExportSteps(documents,root,modNamespace)); }
     internal static void Drain(IEnumerator task){try{while(task.MoveNext())if(task.Current is IEnumerator child)Drain(child);}finally{(task as IDisposable)?.Dispose();}}
-    internal static IEnumerator ExportSteps(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace,string series = null)
+    internal static IEnumerator ExportSteps(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace,string series = null,ModInfoDocument settings = null,
+        FantasyManualCatalogNumbers.Inspection inspection = null)
     {
         var docs=documents?.ToArray()??Array.Empty<HissatsuMakerDocument>();if(docs.Length==0)yield break;
         int completed=0,total=Math.Max(1,docs.Sum(d=>d.sequences.Sum(s=>s.clips.Count)));
@@ -126,14 +127,15 @@ internal static class HissatsuFantasyExporter
         var voiceFilters=new List<string>();
         var soundCues=new Dictionary<string,string>(StringComparer.Ordinal);
         var manualPins=new StringBuilder("type = \"VRFW.Framework.NumberPins\"\nschema = 1\nspace = \"item_catalog\"\n\n[numbers]\n");
-        var pinRequests=new Dictionary<string,string>(StringComparer.Ordinal);
-        foreach(var doc in docs){
-            doc.Validate();if(!doc.isNew)continue;
-            string pinKey=FantasyManualCatalogNumbers.Key(modNamespace,"skill_"+Token("new:"+doc.newKey));
-            if(pinRequests.ContainsKey(pinKey))throw new InvalidDataException("Duplicate new skill save: "+doc.newKey);
-            pinRequests.Add(pinKey,FantasyManualCatalogNumbers.Seed(modNamespace,doc));
+        foreach(var doc in docs) doc.Validate();
+        var manualNumbers=new Dictionary<string,int>(StringComparer.Ordinal);
+        if(docs.Any(d=>d.isNew)) {
+            // Standalone exports have no MergeScene snapshot.
+            inspection ??= FantasyManualCatalogNumbers.InspectAsync().GetAwaiter().GetResult();
+            manualNumbers=inspection.Allocate(modNamespace,docs,settings);
+            foreach(var pin in manualNumbers.OrderBy(p=>p.Value))
+                manualPins.Append(Q(pin.Key)).Append(" = ").Append(pin.Value).Append('\n');
         }
-        var manualNumbers=FantasyManualCatalogNumbers.Allocate(pinRequests,root);
         var nativeTracks=new HissatsuNativeTracks();
         var authored=new HissatsuAuthoredExport(root,modNamespace);var authoredEvents=new HashSet<string>(StringComparer.Ordinal);
         string SoundCue(string ev){
@@ -157,12 +159,6 @@ internal static class HissatsuFantasyExporter
             string token=Token(doc.isNew?"new:"+doc.newKey:"replace:"+source.Resource);
             if(!keys.Add(token)||!doc.isNew&&!replacements.Add(source.Id))throw new InvalidDataException("Duplicate skill save or replacement: "+source.Resource);
             string key="skill_"+token,qualified=modNamespace+"."+key;
-            if(doc.isNew){
-                // The framework's manual allocation key includes both its owner and
-                // the qualified technique key, as reported by the number registry.
-                string pinKey=FantasyManualCatalogNumbers.Key(modNamespace,key);
-                manualPins.Append(Q(pinKey)).Append(" = ").Append(manualNumbers[pinKey]).Append('\n');
-            }
             if(doc.isNew){uint id=G4TextureParser.Crc32Utf8(qualified);if(nativeIds.Contains(id)||!generated.Add(id))throw new InvalidDataException("Generated skill ID collision: "+qualified);}
             uint nameId=G4TextureParser.Crc32Utf8(qualified+"_name"),descId=G4TextureParser.Crc32Utf8(qualified+"_description");
             string telopId="cm_tl_"+Token(qualified).Substring(0,16),telopInfo=qualified+".telop";

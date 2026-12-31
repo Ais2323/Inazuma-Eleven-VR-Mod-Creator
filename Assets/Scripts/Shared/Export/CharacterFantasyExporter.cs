@@ -31,6 +31,9 @@ internal static class CharacterFantasyExporter
         .Where(i => !skip.Contains(i) && (original == null || i >= original.Values.Length || !Equals(row.Values[i], original.Values[i])))
         .Select(i => "col_" + i + " = " + Value(row.Values[i]))) + " }";
 
+    static string MissingStats(string folder) => LocalizationManager.GetText(
+        FantasyCharacterStats.Exists(folder) ? "FantasyStatsNotFound" : "FantasyStatsMissing", "CharacterMaker");
+
     static string StatFields(bool isNew, string templateId, CharacterTechniqueSettings stats, string folder)
     {
         int[] defaults = null;
@@ -41,7 +44,7 @@ internal static class CharacterFantasyExporter
             // behavior for untouched cards rather than inventing stats.
             if (defaults?.Length != 8 && stats.FantasyMask == 0) return null;
             if (defaults?.Length != 8)
-                throw new InvalidDataException(templateId + ": " + LocalizationManager.GetText("FantasyStatsMissing", "CharacterMaker"));
+                throw new InvalidDataException(templateId + ": " + MissingStats(folder));
         }
         var fields = new List<string>();
         for (int i = 0; i < 8; i++) {
@@ -131,7 +134,7 @@ internal static class CharacterFantasyExporter
                 if (doc.IsNew || changedStats) {
                     string values = StatFields(doc.IsNew, doc.TemplateId, stats, FantasyCharacterStats.Folder);
                     if (values != null) text.Append("stats = ").Append(values).Append('\n');
-                    else AppLog.Warning(doc.TemplateId + " / " + Id(card.UInt(0)) + ": " + LocalizationManager.GetText("FantasyStatsMissing", "CharacterMaker"));
+                    else AppLog.Warning(doc.TemplateId + " / " + Id(card.UInt(0)) + ": " + MissingStats(FantasyCharacterStats.Folder));
                 }
             }
             if (doc.IsNew) foreach (string locale in CharacterIdentityCatalog.Locales) {
