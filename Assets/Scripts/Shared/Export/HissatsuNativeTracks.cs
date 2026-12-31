@@ -62,7 +62,7 @@ internal sealed class HissatsuNativeTracks
     }
     // One binary resource per animation. Lua only references byte ranges, never
     // a text encoding of every frame. The loader builds the destination later.
-    internal void Add(string root,string resource,string skill,string field,HissatsuClipSequence sequence,string native,HissatsuAuthoredExport authored,string local)
+    internal void Add(string root,string resource,string skill,string field,HissatsuClipSequence sequence,string native,HissatsuAuthoredExport authored,string local,int ownSeats=0,int clones=0)
     {
         // Keep a single bank intact, but never load an entire multi-cut sequence
         // into the VRFW Lua heap alongside the generated package.
@@ -99,7 +99,7 @@ internal sealed class HissatsuNativeTracks
                 // otherwise an inherited Ex offset moves the whole authored
                 // scene (including its camera) a second time.
                 var doc=clip.hasEffects?clip.effects.motion:clip.authoredMotion;
-                if(doc.objects.Any(o=>MotionBallSource.Needed(doc,o))){doc=doc.Copy();MotionBallSource.Restore(doc);}
+                if(ownSeats>0||doc.objects.Any(o=>MotionBallSource.Needed(doc,o))){doc=doc.Copy();HissatsuAuthoredExport.PrepareCast(doc,ownSeats,clones);}
                 foreach(var actor in authored.TakeActorBanks(local,output)){
                     var sections=actor.Value.Select(pair=>pair.Key+"="+Bank(pair.Value,start));
                     packs.Add("{actor="+Q(actor.Key)+",cut="+Q(output)+",banks={"+string.Join(",",sections)+"}}");
@@ -114,7 +114,7 @@ internal sealed class HissatsuNativeTracks
                     var visibility=HissatsuMotionGlb.BallVisibility(doc.lengthFrames,output);
                     packs.Add("{actor="+Q(actorName)+",cut="+Q(output)+",banks={G4MT="+Bank(bank,start)+",G4VS="+Bank(visibility,start)+"}}");
                 }
-                foreach(string actorName in new[]{"point_eff","point_s00","point_s90"}){
+                foreach(string actorName in MotionCast.Anchors(doc)){
                     string kind=actorName=="point_eff"?"point_eff":"point";
                     var actor=HissatsuActor.Resource(actorName,"event/ev_point/"+kind+"/"+kind+".g4sk",null);
                     try{
@@ -184,7 +184,7 @@ internal sealed class HissatsuNativeTracks
             marker=Q("CharMakerSourceEffects_"+digest.ToString("x8"));
         }
         FlushChunk();
-        events.Add("{skill="+Q(skill)+",field="+Q(field)+",file="+Q(relative)+",effect="+effect+",marker="+marker+",spans={"+string.Join(",",spans)+"},packs={\n"+string.Join(",\n",packs)+"\n}}");
+        events.Add("{seats="+ownSeats+",clones="+clones+",skill="+Q(skill)+",field="+Q(field)+",file="+Q(relative)+",effect="+effect+",marker="+marker+",spans={"+string.Join(",",spans)+"},packs={\n"+string.Join(",\n",packs)+"\n}}");
     }
     internal void Write(string root,string mod,List<string> voiceFilters)
     {
@@ -385,6 +385,30 @@ local function merge_effects(target,fragment,marker)
   local padding=string.rep(string.char(0),(16-(strings+length)%16)%16)
   return event_counts(header..body..pool..other..marker..padding..suffix)
 end
+-- Each copy has its own animation pack. Only change the player lookup in EVT.
+local function bind_copies(bytes,first,last)
+  local cursor,strings,command=16,u32(bytes,4),0
+  local parts,start={},1
+  for row=1,u32(bytes,0) do
+    if row%128==0 then step() end
+    local hash,n=u32(bytes,cursor),bytes:byte(cursor+5)
+    local cells=math.floor((cursor+5+math.floor((n+3)/4)+3)/4)*4
+    cursor=cells+n*4
+    assert(cursor<=strings,'invalid actor declaration')
+    if hash==0x724243f8 then command=u32(bytes,cells+4)
+    elseif hash==0x2f2a5b39 and command==0x35746e60 and n>=5 and u32(bytes,cells+8)==6 then
+      local at=strings+u32(bytes,cells)+1
+      local seat=tonumber(bytes:sub(at,at+63):match('^c00[^%z]-_s(%d%d)_'))
+      if seat and seat>=first and seat<last and u32(bytes,cells+16)~=0 then
+        parts[#parts+1]=bytes:sub(start,cells+16)
+        parts[#parts+1]=le(0,4)
+        start=cells+21
+      end
+    end
+  end
+  parts[#parts+1]=bytes:sub(start)
+  return table.concat(parts)
+end
 local function install()
   assert(VRFW.files and VRFW.files.serve and VRFW.files.redirect,'runtime file serving unavailable')
   local by={}
@@ -401,6 +425,15 @@ local function install()
     local row=by[VRFW.ids.unsigned(id)]
     local name=row and row~=true and row[event.field]
     assert(type(name)=='string' and name:match('^ev%d+_%d+$'),'missing exported event: '..event.skill)
+    if event.clones>0 then
+      local path='data/common/event_cfg/evt/'..name..'.cfg.bin'
+      local bytes=assert(VRFW.files.game_read(path),'missing authored actor declarations')
+      local fixed=bind_copies(bytes,event.seats-event.clones,event.seats)
+      local private='data/common/event/cm_native_tracks/'..owner..'/'..name..'.cfg.bin'
+      assert(VRFW.files.serve(path,fixed),'cannot serve actor declarations')
+      assert(VRFW.files.serve(private,fixed),'cannot serve private actor declarations')
+      assert(VRFW.files.redirect(path,private),'cannot redirect actor declarations')
+    end
     if #event.spans>0 then
       local path='data/common/event_cfg/eff/'..name..'_eff.cfg.bin'
       local bytes=VRFW.files.game_read(path);assert(type(bytes)=='string','missing authored effect commands')

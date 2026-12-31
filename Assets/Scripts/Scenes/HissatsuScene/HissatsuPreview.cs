@@ -30,7 +30,7 @@ internal sealed class HissatsuPreview : IDisposable
     readonly string assignedModel,assignedPath;
     static string indexedRoot;
     static Dictionary<string,string[]> modelIndex;
-    string Expand(string value)=>value?.Replace("<TYPE>","01").Replace("<NO>","01").Replace("<VARIATION>","00").Replace("<ASSIGN>",assignedModel??"<ASSIGN>");
+    internal string Expand(string value)=>value?.Replace("<TYPE>","01").Replace("<NO>","01").Replace("<VARIATION>","00").Replace("<ASSIGN>",assignedModel??"<ASSIGN>");
     internal HissatsuPreview(HissatsuEvent ev,Transform parent,Camera camera,string assignedModel=null,string assignedPath=null,bool neutralIncomingBall=false)
     {
         this.neutralIncomingBall=neutralIncomingBall;Event=ev;this.camera=camera;this.assignedModel=assignedModel;this.assignedPath=assignedPath;Root=new GameObject(ev.Name);Root.transform.SetParent(parent,false);Root.SetActive(false);

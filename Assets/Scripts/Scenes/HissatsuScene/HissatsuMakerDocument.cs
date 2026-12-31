@@ -69,6 +69,13 @@ public sealed class HissatsuMakerDocument
     {
         var doc=ImportedImageLibrary.Deserialize<HissatsuMakerDocument>(File.ReadAllText(path));
         if(doc==null)throw new InvalidDataException("Empty HissatsuMaker document.");
+        if(doc.sequences!=null)foreach(var sequence in doc.sequences){
+            if(sequence?.clips==null)continue;
+            foreach(var clip in sequence.clips){
+                MotionCast.UpgradePartners(clip?.authoredMotion);
+                MotionCast.UpgradePartners(clip?.effects?.motion);
+            }
+        }
         doc.Validate();
         doc.UpgradeLegacyAudio();
         if(!string.IsNullOrEmpty(DumpDataManager.CommonPath))

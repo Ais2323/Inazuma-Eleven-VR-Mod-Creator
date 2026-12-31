@@ -61,14 +61,19 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   newButton.onClick.AddListener(()=>Confirm(()=>{if(Effects!=null)Effects.New();else RunLoad(MotionMakerDocument.New(),null);}));
   saveButton.onClick.AddListener(()=>Save(false));loadButton.onClick.AddListener(()=>Confirm(Load));backButton.onClick.AddListener(()=>Confirm(Return));saveApplyButton.onClick.AddListener(()=>Save(true));
   saveApplyButton.gameObject.SetActive(MotionEditorSession.Apply!=null);
-  addCharacterButton.onClick.AddListener(()=>AddObject(MotionObjectKind.Character));addBallButton.onClick.AddListener(()=>AddObject(MotionObjectKind.Ball));deleteObjectButton.onClick.AddListener(DeleteObject);
+  addCharacterButton.onClick.AddListener(ChooseNewRole);addBallButton.onClick.AddListener(()=>AddObject(MotionObjectKind.Ball));deleteObjectButton.onClick.AddListener(DeleteObject);
   playButton.onClick.AddListener(()=>{if(doc==null)return;Effects?.StopAudioAudition();playing=!playing;if(playing&&frame>=doc.lengthFrames)frame=0;lastFrame=frame;if(playing)BeginAudioPlayback();else StopAudio();});
   previousFrameButton.onClick.AddListener(()=>SetFrame(frame-1));nextFrameButton.onClick.AddListener(()=>SetFrame(frame+1));
   timeSlider.wholeNumbers=true;timeSlider.onValueChanged.AddListener(v=>{if(!refreshing)SetFrame(Mathf.RoundToInt(v));});
   lengthInput.onEndEdit.AddListener(s=>{if(Effects!=null){RefreshInspector();return;}if(!Parse(s,out var seconds)||seconds<1f/60||seconds>int.MaxValue/60f){RefreshInspector();return;}Edit(()=>doc.lengthFrames=Math.Max(1,Mathf.RoundToInt(seconds*60)));});
   nameInput.onEndEdit.AddListener(s=>{if(Selected!=null&&bone=="")Edit(()=>Selected.name=s);});
-  LocalizationObject.BindOptions(roleDropdown,"MotionScene","MotionInitiator","MotionPartner","MotionOpponent","MotionOpponentKeeper");
-  roleDropdown.onValueChanged.AddListener(i=>{if(refreshing||Selected?.kind!=MotionObjectKind.Character)return;var role=(MotionCharacterRole)i;if((role==MotionCharacterRole.Initiator||role==MotionCharacterRole.OpponentKeeper)&&doc.objects.Any(o=>o!=Selected&&o.kind==MotionObjectKind.Character&&o.role==role)){AppLog.Warning(T("MotionRoleUnique"),this);RefreshInspector();return;}Edit(()=>Selected.role=role);});
+  LocalizationObject.BindOptions(roleDropdown,"MotionScene",RoleKeys);
+  roleDropdown.onValueChanged.AddListener(i=>{
+   if(refreshing||Selected?.kind!=MotionObjectKind.Character)return;
+   var role=(MotionCharacterRole)i;
+   if(!RoleAvailable(role,Selected)){RefreshInspector();return;}
+   BeginEdit();Selected.role=role;Loading.Run(()=>FinishObjectEdit());
+  });
   boneLock.onValueChanged.AddListener(v=>{if(!refreshing&&Selected!=null)Edit(()=>{Selected.lockBoneLength=v;ResetAimTarget();});});
   shotView.onValueChanged.AddListener(_=>Evaluate());
   for(int i=0;i<3;i++){int axis=i;positionInputs[i].onEndEdit.AddListener(s=>Numeric(axis,s,false));rotationInputs[i].onEndEdit.AddListener(s=>Numeric(axis,s,true));}
@@ -108,7 +113,75 @@ public sealed partial class MotionSceneController : MonoBehaviour {
  static void PushHistory(Stack<string> stack,string value){stack.Push(value);long bytes=0;var kept=stack.TakeWhile((entry,index)=>{bytes+=entry.Length*2L;return index==0||index<32&&bytes<=64L*1024*1024;}).ToArray();stack.Clear();for(int i=kept.Length-1;i>=0;i--)stack.Push(kept[i]);}
  void History(Stack<string> from,Stack<string> to){if(doc==null||from.Count==0||Loading.IsRunning)return;PushHistory(to,JsonUtility.ToJson(doc));doc=JsonUtility.FromJson<MotionMakerDocument>(from.Pop());runtime.Document=doc;frame=Mathf.Min(frame,doc.lengthFrames);if(!doc.objects.Any(o=>o.id==objectId)){objectId=null;bone="";}Loading.Run(()=>RestoreHistory());}
  IEnumerator RestoreHistory(){yield return runtime.Synchronize(()=>!isActiveAndEnabled);RefreshAll();}
- void AddObject(MotionObjectKind kind){if(doc==null||Loading.IsRunning)return;if(Effects!=null){Effects.OpenAdd();return;}BeginEdit();var o=new MotionObject{kind=kind,name=kind==MotionObjectKind.Ball?T("MotionBall"):T("MotionCharacter"),role=doc.objects.Any(x=>x.kind==MotionObjectKind.Character&&x.role==MotionCharacterRole.Initiator)?MotionCharacterRole.Partner:MotionCharacterRole.Initiator};o.Track().Put(0,new MotionKey{position=new Vector3(doc.objects.Count-1,0,0)});doc.objects.Add(o);objectId=o.id;bone="";Loading.Run(()=>FinishObjectEdit());}
+ static readonly string[] RoleKeys={"MotionInitiator","MotionPartner","MotionOpponent","MotionOpponentKeeper","MotionPerformer"};
+ Dropdown addRoleDropdown;
+ Transform lastRoleList;
+ bool RoleAvailable(MotionCharacterRole role,MotionObject replacing){
+  var others=MotionCast.Characters(doc).Where(o=>o!=replacing).Select(o=>o.role);
+  if(role==MotionCharacterRole.OpponentKeeper&&others.Contains(role))return false;
+  return MotionCast.Limit(others.Append(role))==null;
+ }
+ void ChooseNewRole(){
+  if(doc==null||Loading.IsRunning)return;
+  if(Effects!=null){Effects.OpenAdd();return;}
+  if(addRoleDropdown==null){
+   StartCoroutine(CreateRoleDropdown());
+   return;
+  }
+  addRoleDropdown.SetValueWithoutNotify(RoleKeys.Length);
+  addRoleDropdown.Show();
+  UpdateRoleList(addRoleDropdown,null);
+ }
+ IEnumerator CreateRoleDropdown(){
+   // Keep the existing Add button as the caption and open its menu on demand.
+   addRoleDropdown=Instantiate(roleDropdown,addCharacterButton.transform,false);
+   addRoleDropdown.name="AddCharacterRole";
+   foreach(var loc in addRoleDropdown.GetComponentsInChildren<LocalizationObject>(true)){loc.enabled=false;CharacterManager.DestroyRuntimeObject(loc);}
+   var rect=(RectTransform)addRoleDropdown.transform;
+   rect.anchorMin=rect.anchorMax=rect.pivot=new Vector2(0,1);
+   rect.anchoredPosition=Vector2.zero;rect.sizeDelta=new Vector2(180,((RectTransform)addCharacterButton.transform).rect.height);
+   foreach(var graphic in addRoleDropdown.GetComponentsInChildren<Graphic>(true))
+    if(!graphic.transform.IsChildOf(addRoleDropdown.template))graphic.enabled=false;
+   addRoleDropdown.onValueChanged=new Dropdown.DropdownEvent();
+   LocalizationObject.BindOptions(addRoleDropdown,"MotionScene",RoleKeys.Append("MotionAddCharacter").ToArray());
+   addRoleDropdown.onValueChanged.AddListener(i=>{
+    if(i<RoleKeys.Length)AddObject(MotionObjectKind.Character,(MotionCharacterRole)i);
+   });
+   addRoleDropdown.gameObject.SetActive(true);
+   // uGUI initializes its fade runner in Start, before the next frame.
+   yield return null;
+   if(addRoleDropdown!=null&&addRoleDropdown.isActiveAndEnabled)ChooseNewRole();
+ }
+ void UpdateRoleList(Dropdown dropdown,MotionObject replacing){
+  if(dropdown==null||!dropdown.isActiveAndEnabled||doc==null)return;
+  // uGUI builds fresh toggles on Show. Never cache availability across opens.
+  var list=dropdown.template.parent.Find("Dropdown List");
+  if(list==null||list==lastRoleList)return;
+  lastRoleList=list;
+  var rows=list.GetComponentsInChildren<Toggle>();
+  Toggle previous=null;
+  for(int i=0;i<rows.Length;i++){
+   var row=rows[i];
+   bool enabled=i<RoleKeys.Length&&RoleAvailable((MotionCharacterRole)i,replacing);
+   row.interactable=enabled;
+   if(!enabled){
+    if(!row.TryGetComponent<CanvasGroup>(out var group))group=row.gameObject.AddComponent<CanvasGroup>();
+    group.alpha=.4f;
+    continue;
+   }
+   var nav=new UnityEngine.UI.Navigation{mode=UnityEngine.UI.Navigation.Mode.Explicit,selectOnUp=previous,selectOnLeft=previous};
+   row.navigation=nav;
+   if(previous!=null){
+    var back=previous.navigation;back.selectOnDown=back.selectOnRight=row;previous.navigation=back;
+   }else if(replacing==null)row.Select();
+   previous=row;
+  }
+ }
+ void AddObject(MotionObjectKind kind,MotionCharacterRole role=MotionCharacterRole.Initiator){
+  if(doc==null||Loading.IsRunning)return;
+  if(Effects!=null){Effects.OpenAdd();return;}
+  if(kind==MotionObjectKind.Character&&!RoleAvailable(role,null))return;
+  BeginEdit();var o=new MotionObject{kind=kind,name=kind==MotionObjectKind.Ball?T("MotionBall"):T("MotionCharacter"),role=role};o.Track().Put(0,new MotionKey{position=new Vector3(doc.objects.Count-1,0,0)});doc.objects.Add(o);objectId=o.id;bone="";Loading.Run(()=>FinishObjectEdit());}
  IEnumerator FinishObjectEdit(){bool ok=false;try{yield return runtime.Synchronize(()=>!isActiveAndEnabled);ok=true;}finally{if(!ok&&editBefore!=null){doc=JsonUtility.FromJson<MotionMakerDocument>(editBefore);runtime.Document=doc;if(!doc.objects.Any(o=>o.id==objectId)){objectId=null;bone="";}dragEditing=false;editBefore=null;foreach(var actor in runtime.Actors)actor.Value.Root.SetActive(doc.objects.Any(o=>o.id==actor.Key));RefreshAll();}}EndEdit();}
  void DeleteObject(){if(Effects!=null){DeleteEffectSelection();return;}var o=Selected;if(o==null||o.kind==MotionObjectKind.Camera)return;Edit(()=>{doc.objects.Remove(o);objectId=null;bone="";});foreach(var a in runtime.Actors)a.Value.Root.SetActive(doc.objects.Any(x=>x.id==a.Key));}
  internal void Select(string id,string joint=""){selectedKeys.Clear();rangeAnchor=null;if(doc==null||id!=null&&!CanSelect(doc.objects.FirstOrDefault(o=>o.id==id)))return;if(Effects?.colorTimelineToggle!=null)Effects.colorTimelineToggle.SetIsOnWithoutNotify(false);ResetAimTarget();objectId=id;bone=joint;expressionTimeline=0;if(Effects!=null&&joint==""&&doc.objects.FirstOrDefault(o=>o.id==id)?.bones.Count>0)expanded.Add(id);selectedKey=-1;playing=false;RefreshAll();}
@@ -146,7 +219,10 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   undoButton.interactable=undo.Count>0;redoButton.interactable=redo.Count>0;deleteObjectButton.interactable=o!=null&&o.kind!=MotionObjectKind.Camera&&(Effects==null||o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio);addKeyButton.interactable=deleteKeyButton.interactable=o!=null&&(Effects==null||o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio);moveToolButton.interactable=rotate;rotateToolButton.interactable=!rotate;refreshing=false;
  }
  void OpenCharacters(){if(Selected?.kind!=MotionObjectKind.Character)return;if(characters.Count==0)characters.AddRange(CharacterIdentityCatalog.Get().MotionCharacters(UniformCatalog.Locale));characterPageIndex=0;characterSearch.SetTextWithoutNotify("");characterPanel.SetActive(true);characterPanel.transform.SetAsLastSibling();RefreshCharacters();}
- void RefreshCharacters(){if(!characterPanel.activeSelf)return;ClearSelectionWithin(characterRows);foreach(var button in characterButtons)CharacterManager.DestroyRuntimeObject(button.gameObject);characterButtons.Clear();string search=characterSearch.text.Trim();characterFiltered=characters.Where(c=>search.Length==0||c.Label.IndexOf(search,StringComparison.CurrentCultureIgnoreCase)>=0||c.Id.IndexOf(search,StringComparison.OrdinalIgnoreCase)>=0).ToList();int pages=Math.Max(1,(characterFiltered.Count+9)/10);characterPageIndex=Mathf.Clamp(characterPageIndex,0,pages-1);foreach(var option in characterFiltered.Skip(characterPageIndex*10).Take(10)){var button=Instantiate(characterRowTemplate,characterRows,false);button.gameObject.SetActive(true);characterButtons.Add(button);button.GetComponentInChildren<Text>().text=option.Label+" / "+option.Id;button.onClick.AddListener(()=>{if(Selected==null)return;BeginEdit();Selected.characterId=option.Id;characterPanel.SetActive(false);Loading.Run(()=>FinishObjectEdit());});}characterPrevious.interactable=characterPageIndex>0;characterNext.interactable=characterPageIndex+1<pages;characterPage.text=$"{characterPageIndex+1} / {pages}";}
+ void RefreshCharacters(){if(!characterPanel.activeSelf)return;ClearSelectionWithin(characterRows);foreach(var button in characterButtons)CharacterManager.DestroyRuntimeObject(button.gameObject);characterButtons.Clear();string search=characterSearch.text.Trim();characterFiltered=characters.Where(c=>search.Length==0||c.Label.IndexOf(search,StringComparison.CurrentCultureIgnoreCase)>=0||c.Id.IndexOf(search,StringComparison.OrdinalIgnoreCase)>=0).ToList();int pages=Math.Max(1,(characterFiltered.Count+9)/10);characterPageIndex=Mathf.Clamp(characterPageIndex,0,pages-1);foreach(var option in characterFiltered.Skip(characterPageIndex*10).Take(10)){var button=Instantiate(characterRowTemplate,characterRows,false);button.gameObject.SetActive(true);characterButtons.Add(button);button.GetComponentInChildren<Text>().text=option.Label+" / "+option.Id;button.onClick.AddListener(()=>{if(Selected==null)return;BeginEdit();Selected.characterId=option.Id;
+   if(Selected.role==MotionCharacterRole.Initiator)
+    foreach(var actor in MotionCast.Characters(doc).Where(c=>c.role==MotionCharacterRole.Initiator))actor.characterId=option.Id;
+   characterPanel.SetActive(false);Loading.Run(()=>FinishObjectEdit());});}characterPrevious.interactable=characterPageIndex>0;characterNext.interactable=characterPageIndex+1<pages;characterPage.text=$"{characterPageIndex+1} / {pages}";}
  void Evaluate(){if(runtime==null||doc==null)return;if(!shotView.isOn){previewCamera.transform.SetPositionAndRotation(freePosition,freeRotation);previewCamera.fieldOfView=35;previewCamera.nearClipPlane=.01f;previewCamera.farClipPlane=5000;}runtime.Evaluate(frame,shotView.isOn);DrawGizmos();}
  void Update(){
   if(doc==null||!Application.isFocused||Loading.IsRunning)return;UpdateTexture();

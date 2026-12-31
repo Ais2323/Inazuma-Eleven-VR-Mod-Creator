@@ -20,8 +20,26 @@ internal static class HissatsuFantasyExporter
     internal static string TechniqueVoiceCue(HissatsuMakerDocument doc)=>doc==null?null:doc.isNew?"skill_"+Token("new:"+doc.newKey):doc.sourceResource;
     // A voice alias must not change the skill ID used for manuals or character loadouts.
     internal static string PlaybackCue(HissatsuMakerDocument doc)=>string.IsNullOrWhiteSpace(doc?.voiceSource)?TechniqueVoiceCue(doc):doc.voiceSource;
+    internal static int TeamSize(HissatsuEvent ev,int side)=>ev.Commands
+        .Where(c=>c.Code==HissatsuEvent.Actor&&c.Number(2)==side&&c.Text(0)?.StartsWith("c00")==true)
+        .Select(c=>(int)c.Number(4)+1).DefaultIfEmpty(0).Max();
+    // VRFW reserves actor slots even when several actors share player 0.
+    // Opponents use a separate table. Never include them in the own-seat floor.
+    internal static int ExportSeats(HissatsuEvent template,int requested,string skill)
+    {
+        int native=template.Commands
+            .Where(c=>c.Code==HissatsuEvent.Actor&&c.Number(2)==6&&c.Text(0)?.StartsWith("c00")==true)
+            .Select(c=>System.Text.RegularExpressions.Regex.Match(c.Text(0),@"_s([0-9]{2})_"))
+            .Where(m=>m.Success).Select(m=>m.Groups[1].Value).Distinct().Count();
+        int seats=Math.Max(requested,native);
+        if(seats>11)throw new InvalidDataException(skill+" / "+template.Name+" ("+seats+"/11) "+
+            LocalizationManager.GetText("MotionExportSeatLimit","MotionScene"));
+        return seats;
+    }
     internal static int ParticipantCount(HissatsuEvent ev)
     {
+        int own=TeamSize(ev,6);
+        if(own>0)return own;
         int count=1;
         foreach(var command in ev.Commands.Where(c=>c.Code==HissatsuEvent.Actor)){
             string actor=command.Text(0)??"";
@@ -31,18 +49,42 @@ internal static class HissatsuFantasyExporter
         }
         return count;
     }
-    internal static int CutSeatCount(HissatsuEvent ev,HissatsuEvent.Cut cut)
+    static HashSet<int> CutSeats(HissatsuEvent ev,HissatsuEvent.Cut cut)
     {
-        int count=0;
+        var seats=new HashSet<int>();
         foreach(var command in ev.Commands.Where(c=>c.Code==HissatsuEvent.Motion&&(c.Cut==cut.Name||c.Frame==cut.Start))){
             string actor=command.Text(0)??"";
             if(!actor.StartsWith("c00",StringComparison.Ordinal))continue;
-            var match=System.Text.RegularExpressions.Regex.Match(actor,@"_s0([0-3])_");
-            if(match.Success)count=Math.Max(count,int.Parse(match.Groups[1].Value)+1);
+            var match=System.Text.RegularExpressions.Regex.Match(actor,@"_s([0-9]{2})_");
+            if(match.Success)seats.Add(int.Parse(match.Groups[1].Value));
         }
-        return count;
+        return seats;
     }
-    internal static string AuthoredSlot(HissatsuEvent template,string preferred,MotionMakerDocument motion)
+    internal static int CutSeatCount(HissatsuEvent ev,HissatsuEvent.Cut cut)=>CutSeats(ev,cut).DefaultIfEmpty(-1).Max()+1;
+    static HissatsuEvent.Cut NativeSlot(HissatsuEvent template,HissatsuEvent ev,HissatsuEvent.Cut cut)
+    {
+        var needed=CutSeats(ev,cut);
+        return template.Cuts.Select(c=>(cut:c,seats:CutSeats(template,c)))
+            .Where(x=>needed.IsSubsetOf(x.seats)).OrderBy(x=>x.seats.DefaultIfEmpty(-1).Max())
+            .Select(x=>x.cut).FirstOrDefault();
+    }
+    // Retail EVT can contain many motion actors referencing one player. Keep
+    // those declarations when an edited cut still uses the same seat layout.
+    static bool MatchesCast(HissatsuEvent ev,MotionMakerDocument motion)
+    {
+        int own=0,enemy=0;
+        var actors=MotionCast.Characters(motion);
+        for(int i=0;i<actors.Length;i++){
+            var role=actors[i].role;
+            bool opponent=MotionCast.Enemy(role);
+            int index=opponent?enemy++:role==MotionCharacterRole.Initiator?0:++own;
+            string slot="_s"+i.ToString("D2")+"_";
+            if(!ev.Commands.Any(c=>c.Code==HissatsuEvent.Actor&&c.Number(2)==(opponent?7:6)&&c.Number(4)==index
+                &&c.Text(0)?.StartsWith("c00")==true&&c.Text(0).Contains(slot)))return false;
+        }
+        return true;
+    }
+    internal static string AuthoredSlot(HissatsuEvent template,string preferred,MotionMakerDocument motion,bool optional=false)
     {
         // A GLB supplies poses, but the native cut must actually play each actor.
         // A cut with only s01 is not a two-player cut.
@@ -61,6 +103,7 @@ internal static class HissatsuFantasyExporter
         if(Supports(preferred))return preferred;
         var alternate=template.Cuts.LastOrDefault(c=>Supports(c.Name));
         if(alternate!=null)return alternate.Name;
+        if(optional)return null;
         throw new InvalidDataException($"{template.Name} / {motion.name}: no native cut plays all required actors ({string.Join(", ",seats)}{(ball?" + ball":"")}).");
     }
     internal static void Export(IEnumerable<HissatsuMakerDocument> documents,string root,string modNamespace)
@@ -139,14 +182,73 @@ internal static class HissatsuFantasyExporter
             // scene gets a new event resource identity; technique/manual IDs stay
             // stable, so an old served animation cannot mask its replacement.
             string sceneRevision=Token("native-authored-pose-v7-batch-layout-shader-bindings:"+Token(HissatsuNativeTracks.Runtime)+":"+UnityEngine.JsonUtility.ToJson(doc));
-            int users=ParticipantCount(HissatsuEvent.Read(source.Event));
+            int users=1;
             IEnumerator Event(string native,string suffix,Action<string> ready){
                 var sequence=doc.sequences.FirstOrDefault(s=>s.eventName==native)??HissatsuClipSequence.From(HissatsuEvent.Read(native));
                 if(sequence.clips.Count==0)throw new InvalidDataException(source.Resource+": cannot export an empty "+suffix+" animation.");
                 string local="anim_"+token+"_"+suffix;
-                var skeleton=sequence.clips.Select(c=>HissatsuEvent.Read(c.EventFor(native))).Append(HissatsuEvent.Read(native))
-                    .OrderByDescending(ParticipantCount).First();
-                int seats=Math.Max(ParticipantCount(skeleton),sequence.clips.Where(c=>c.IsAuthored||c.hasEffects).Select(c=>(c.hasEffects?c.effects.motion:c.authoredMotion).objects.Count(o=>o.kind==MotionObjectKind.Character)).DefaultIfEmpty(1).Max());
+                // Plan on a private playlist. If a native cut cannot fit, sample
+                // just that cut as a motion and recompute the complete cast.
+                sequence=new HissatsuClipSequence{eventName=sequence.eventName,clips=sequence.clips.ToList(),
+                    hasTelopTiming=sequence.hasTelopTiming,telopStartFrame=sequence.telopStartFrame,telopEndFrame=sequence.telopEndFrame};
+                HissatsuEvent skeleton;
+                int seats,clones,opponents,required;
+                bool expanded;
+                var nativeSlots=new Dictionary<int,string>();
+                while(true){
+                    skeleton=sequence.clips.Select(c=>HissatsuEvent.Read(c.EventFor(native))).Append(HissatsuEvent.Read(native))
+                        .OrderByDescending(ParticipantCount).First();
+                    var motions=sequence.clips.Where(c=>c.IsAuthored||c.hasEffects)
+                        .Select(c=>c.hasEffects?c.effects.motion:c.authoredMotion).ToArray();
+                    seats=motions.Select(MotionCast.Own).DefaultIfEmpty(1).Max();
+                    clones=motions.Select(MotionCast.Clones).DefaultIfEmpty(0).Max();
+                    opponents=motions.Select(m=>MotionCast.Characters(m).Count(o=>MotionCast.Enemy(o.role))).DefaultIfEmpty(0).Max();
+                    int active=motions.Select(MotionCast.Users).DefaultIfEmpty(1).Max();
+                    expanded=clones>0||seats>4||seats>ParticipantCount(skeleton)||opponents>0||motions.Any(m=>MotionCast.Characters(m).Any(o=>o.role==MotionCharacterRole.Performer));
+                    var retail=sequence.clips.Where(c=>!c.IsAuthored&&!c.hasEffects)
+                        .Select(c=>HissatsuEvent.Read(c.EventFor(native))).ToArray();
+                    if(!expanded&&motions.Any(m=>AuthoredSlot(skeleton,m.sourceMotion,m,true)==null))expanded=true;
+                    if(expanded&&retail.Length>0&&retail.All(e=>e.Name==retail[0].Name)&&
+                       motions.All(m=>MatchesCast(retail[0],m)&&AuthoredSlot(retail[0],m.sourceMotion,m,true)!=null)){
+                        skeleton=retail[0];
+                        expanded=false;
+                    }
+                    if(expanded){
+                        // Reserve all own seats before the appended opponents. The
+                        // template must attach every source actor at frame zero.
+                        seats=Math.Max(seats,retail.Select(ParticipantCount).DefaultIfEmpty(1).Max());
+                        opponents=Math.Max(opponents,retail.Select(e=>TeamSize(e,7)).DefaultIfEmpty(0).Max());
+                        seats+=clones;
+                        skeleton=HissatsuEvent.Read(seats==1?"ev60_00030":seats==2?"ev60_00020":"ev60_00080");
+                    }else seats=Math.Max(ParticipantCount(skeleton),seats);
+                    required=Math.Max(active,retail.Select(ParticipantCount).DefaultIfEmpty(1).Max());
+                    nativeSlots.Clear();
+                    bool converted=false;
+                    for(int i=0;i<sequence.clips.Count;i++){
+                        var clip=sequence.clips[i];
+                        if(clip.IsAuthored||clip.hasEffects||clip.EventFor(native)==skeleton.Name)continue;
+                        var ev=HissatsuEvent.Read(clip.EventFor(native));
+                        var slot=NativeSlot(skeleton,ev,ev.Cuts.Single(c=>c.Name==clip.motion));
+                        if(slot!=null){nativeSlots[i]=slot.Name;continue;}
+                        var sampled=clip.Copy();
+                        if(string.IsNullOrEmpty(sampled.sourceEvent)){
+                            sampled.sourceEvent=native;sampled.sourceSkillId=source.Id;sampled.sourceResource=source.Resource;
+                            sampled.assignedModel=source.AssignedModel;sampled.assignedPath=source.AssignedPath;
+                        }
+                        var owner=new UnityEngine.GameObject("Mixed motion export");
+                        try{
+                            var cameraObject=new UnityEngine.GameObject("Sampling camera");
+                            cameraObject.transform.SetParent(owner.transform,false);
+                            var camera=cameraObject.AddComponent<UnityEngine.Camera>();camera.enabled=false;
+                            yield return MotionRuntime.Import(sampled,owner.transform,camera,m=>sampled.authoredMotion=m,()=>false);
+                        }finally{CharacterManager.DestroyRuntimeObject(owner);}
+                        sampled.customMotion=true;
+                        sequence.clips[i]=sampled;
+                        converted=true;
+                    }
+                    if(!converted)break;
+                }
+                seats=ExportSeats(skeleton,seats,source.Resource);
                 var inherited=sequence.clips.Select(c=>c.EventFor(native)).Append(skeleton.Name)
                     .Distinct().SelectMany(EffectAudioCatalog.Read)
                     .Where(s=>s.kind==4&&!EffectAudioCatalog.IsCharacterVoice(s.cue))
@@ -160,7 +262,8 @@ internal static class HissatsuFantasyExporter
                 animations.Append("telop = ").Append(Q(telopId)).Append('\n');
                 HissatsuTelopTiming.Append(animations,sequence);
                 if(authoredId!=null)animations.Append("id = ").Append(Q(authoredId)).Append('\n');
-                users=Math.Max(users,seats);
+                users=Math.Max(users,required);
+                if(expanded&&opponents>0)animations.Append("opponents = ").Append(opponents).Append('\n');
                 animations.Append("seats = ").Append(seats).Append('\n');
                 if(doc.isNew&&!editSound&&nativeOnly){
                     var retained=EffectAudioCatalog.Read(skeleton.Name)
@@ -174,7 +277,7 @@ internal static class HissatsuFantasyExporter
                 if(editSound){
                     if(authoredId==null)throw new InvalidDataException("Edited audio requires a private animation event.");
                     animations.Append("sound = ").Append(Q(HissatsuAudioExport.SourceEvent(authoredId))).Append('\n');
-                    yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,PlaybackCue(doc),animations,doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:seats,voiceFilters,inherited);hasSounds=true;
+                    yield return HissatsuAudioExport.Build(root,Token(modNamespace+":"+local+":"+sceneRevision),authoredId,skeleton.Name,sequence,sounds,audioScripts,PlaybackCue(doc),animations,doc.hasGameplaySettings&&doc.gameplay.hasParticipants?doc.gameplay.participants:required,voiceFilters,inherited,expanded?seats:0);hasSounds=true;
                 }else if(baseCue==null&&!nativeOnly){
                     // An omitted cue inherits the template. VRFW rejects silence-only segments.
                     string cue="cm_"+Token(modNamespace+":"+local)+"_me";
@@ -203,9 +306,9 @@ internal static class HissatsuFantasyExporter
                     if(clip.IsAuthored||clip.hasEffects){
                         var doc=clip.hasEffects?clip.effects.motion:clip.authoredMotion;
                         if(System.Text.RegularExpressions.Regex.Replace(doc.sourceEvent??"",@"_\d$","")==System.Text.RegularExpressions.Regex.Replace(skeleton.Name,@"_\d$","")&&skeleton.Cuts.Any(c=>c.Name==doc.sourceMotion))authoredSlot=doc.sourceMotion;
-                        string slot=AuthoredSlot(skeleton,authoredSlot,doc);
+                        string slot=expanded?skeleton.Cuts.First().Name:AuthoredSlot(skeleton,authoredSlot,doc);
                         string authoredCut=null;
-                        yield return authored.CutSteps(token+"_"+suffix,local,authoredId,outputCut,clip,slot,value=>authoredCut=value,p=>Loading.UpdateProgress(35+(int)(55*(completed+p)/total)),skeleton);
+                        yield return authored.CutSteps(token+"_"+suffix,local,authoredId,outputCut,clip,slot,value=>authoredCut=value,p=>Loading.UpdateProgress(35+(int)(55*(completed+p)/total)),skeleton,expanded?seats:0,opponents,clones);
                         animations.Append("  ").Append(authoredCut).Append(",\n");completed++;continue;
                     }
                     string from=clip.EventFor(native);var ev=HissatsuEvent.Read(from);
@@ -219,10 +322,7 @@ internal static class HissatsuFantasyExporter
                     // Native clips retain their original effects, including incoming-ball aura.
                     if(from!=skeleton.Name){
                         int sourceSeats=CutSeatCount(ev,sourceCut);
-                        var slot=skeleton.Cuts.Where(c=>CutSeatCount(skeleton,c)>=sourceSeats)
-                            .OrderBy(c=>CutSeatCount(skeleton,c)).FirstOrDefault()
-                            ??throw new InvalidDataException("No compatible participant slot: "+from+" / "+clip.motion);
-                        animations.Append(", from = ").Append(Q(from)).Append(", slot = ").Append(Q(slot.Name)).Append(", whole = true");
+                        animations.Append(", from = ").Append(Q(from)).Append(", slot = ").Append(Q(nativeSlots[clipIndex-1])).Append(", whole = true");
                         if(sourceSeats<seats)nativeHide.AddRange(Enumerable.Range(sourceSeats,seats-sourceSeats).Select(i=>"s"+i.ToString("D2")));
                     }
                     if(nativeHide.Count>0)animations.Append(", hide = [").Append(string.Join(", ",nativeHide.Distinct().Select(Q))).Append("]");
@@ -230,7 +330,7 @@ internal static class HissatsuFantasyExporter
                     Loading.UpdateProgress(35+55*completed/total);yield return null;
                 }
                 animations.Append("]\n");
-                nativeTracks.Add(root,Token(modNamespace+":"+local+":"+sceneRevision),doc.isNew?qualified:source.Resource,suffix=="normal"?"event_id_name":"fail_event_id_name",sequence,native,authored,local);
+                nativeTracks.Add(root,Token(modNamespace+":"+local+":"+sceneRevision),doc.isNew?qualified:source.Resource,suffix=="normal"?"event_id_name":"fail_event_id_name",sequence,native,authored,local,expanded?seats:0,expanded?clones:0);
                 ready(modNamespace+"."+local);
             }
             string normal=null,alternate=null;

@@ -76,7 +76,7 @@ internal static class TechniqueVoiceConditions {
  internal static bool Allows(EffectAudioLayer layer,MotionMakerDocument doc){
   if(layer.voiceBranch==VoiceBranch.Always)return true;
   Load();
-  var cast=EffectAudioCatalog.VoiceCast(doc).Where(o=>o.role==MotionCharacterRole.Initiator||o.role==MotionCharacterRole.Partner)
+  var cast=EffectAudioCatalog.VoiceCast(doc).Where((o,i)=>i==0&&o.role==MotionCharacterRole.Initiator||o.role==MotionCharacterRole.Partner)
    .Select(o=>G4TextureParser.Crc32(o.characterId??"")).ToArray();
   bool split=combinations.TryGetValue(G4TextureParser.Crc32(layer.voiceFlag),out var casts)&&casts.Any(c=>c.SequenceEqual(cast));
   return split==(layer.voiceBranch==VoiceBranch.Split);
@@ -87,6 +87,7 @@ internal static class EffectAudioCatalog {
  // MotionRuntime.Import removes invisible models. SND still addresses the
  // original event seats, even when the entire cut only shows the ball.
  internal static MotionObject[] VoiceCast(MotionMakerDocument doc)=>doc.voiceCast??MotionCast.Characters(doc);
+ internal static MotionObject[] VoiceActors(MotionMakerDocument doc)=>MotionCast.Characters(doc).Where((o,i)=>i==0||o.role!=MotionCharacterRole.Initiator).ToArray();
  static int SourceSeat(MotionObject actor,int fallback){
   int at=actor.sourceActor?.IndexOf("_s0",StringComparison.Ordinal)??-1;
   if(at<0||at+4>=actor.sourceActor.Length||actor.sourceActor[at+4]!='_')return fallback;
@@ -97,7 +98,7 @@ internal static class EffectAudioCatalog {
   var seats=new MotionObject[Math.Max(1,Math.Min(4,participants))];
   if(sequence==null)return seats;
   foreach(var actors in sequence.clips.Select(c=>c.AudioMotion).Where(m=>m!=null)
-    .Select(m=>MotionCast.Characters(m)).OrderByDescending(a=>a.Length)){
+    .Select(m=>VoiceActors(m)).OrderByDescending(a=>a.Length)){
    for(int i=0;i<actors.Length;i++){
     var actor=actors[i];int seat=SourceSeat(actor,i);
     if(seat>=seats.Length||actor.role!=MotionCharacterRole.Initiator&&actor.role!=MotionCharacterRole.Partner)continue;
@@ -110,7 +111,7 @@ internal static class EffectAudioCatalog {
   doc.boundVoiceRoster=roster;
   var actors=MotionCast.Characters(doc);
   // Authored casts follow the GLB exporter, including manual changes of role.
-  if(string.IsNullOrEmpty(doc.sourceEvent)&&!doc.audio.Any(a=>a.shout&&a.voiceBranch!=VoiceBranch.Always)){
+  if(MotionCast.Clones(doc)>0||(string.IsNullOrEmpty(doc.sourceEvent)&&!doc.audio.Any(a=>a.shout&&a.voiceBranch!=VoiceBranch.Always))){
    doc.voiceCast=actors;
    return;
   }
@@ -265,12 +266,13 @@ internal static class EffectAudioCatalog {
    return layer.nativeSeat>=0&&layer.nativeSeat<people.Length?new[]{layer.nativeSeat}:Array.Empty<int>();
   if(layer.shout&&!layer.characterShout&&!IsCharacterVoice(layer.cue))
    return Enumerable.Range(0,Math.Min(4,people.Length)).Where(i=>people[i].role switch {
-    MotionCharacterRole.Initiator=>layer.techniqueSpeakers!=(i==0?TechniqueSpeakers.Partners:TechniqueSpeakers.Initiator),
+    MotionCharacterRole.Initiator=>i==0&&layer.techniqueSpeakers!=TechniqueSpeakers.Partners,
     MotionCharacterRole.Partner=>layer.techniqueSpeakers!=TechniqueSpeakers.Initiator,
     _=>false
    }).ToArray();
   if(!string.IsNullOrEmpty(layer.speakerId)){int index=Array.FindIndex(people,p=>p.id==layer.speakerId);return index>=0&&index<4?new[]{index}:Array.Empty<int>();}
-  if(layer.nativeSeat>=0)return new[]{layer.nativeSeat};return Enumerable.Range(0,Math.Min(4,people.Length)).ToArray();
+  if(layer.nativeSeat>=0)return new[]{layer.nativeSeat};
+  return Enumerable.Range(0,Math.Min(4,people.Length)).Where(i=>i==0||people[i].role!=MotionCharacterRole.Initiator).ToArray();
  }
  internal static string VoiceBank(MotionMakerDocument doc,int seat){
   var people=VoiceCast(doc);

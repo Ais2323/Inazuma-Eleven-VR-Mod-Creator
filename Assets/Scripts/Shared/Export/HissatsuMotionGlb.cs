@@ -93,12 +93,12 @@ internal static class HissatsuMotionGlb {
     });
    }
   }
-  int partner=1;var used=new HashSet<string>();
+  var used=new HashSet<string>();
   foreach(var sourceObject in doc.objects.Where(o=>o.kind==MotionObjectKind.Character||o.kind==MotionObjectKind.Ball)){
    // Filling a newly added object's native rig must not mutate the save or
    // alter the authored-scene fingerprint during export.
    var obj=sourceObject.bones.Count==0?JsonUtility.FromJson<MotionObject>(JsonUtility.ToJson(sourceObject)):sourceObject;
-   bool ball=obj.kind==MotionObjectKind.Ball;string actor=ball?(string.IsNullOrEmpty(obj.sourceActor)?"b000001_s00_p00":obj.sourceActor):"c000101_s"+(obj.role==MotionCharacterRole.Initiator?0:partner++).ToString("D2")+"_p00";
+   bool ball=obj.kind==MotionObjectKind.Ball;string actor=ball?(string.IsNullOrEmpty(obj.sourceActor)?"b000001_s00_p00":obj.sourceActor):"c000101_s"+(MotionCast.Seat(doc,sourceObject)).ToString("D2")+"_p00";
    if(!used.Add(actor))throw new InvalidDataException("Duplicate native motion actor: "+actor);
    if(obj.bones.Count==0){var owner=new GameObject("Motion export rig");try{
     var native=ball?HissatsuActor.Resource("ball","chr/b000001/b000001.g4pkm",owner.transform,true):HissatsuActor.Demo("character",owner.transform,obj.characterId);
@@ -113,7 +113,7 @@ internal static class HissatsuMotionGlb {
   // Authored poses and effect placements are already in world space. Neutralize
   // the template's animated point anchors to avoid applying their offset twice.
   var pointOwner=new GameObject("Export anchors");try{
-   foreach(string name in new[]{"point_eff","point_s00","point_s90"}){
+   foreach(string name in MotionCast.Anchors(doc)){
     string kind=name=="point_eff"?"point_eff":"point";
     var point=HissatsuActor.Resource(name,"event/ev_point/"+kind+"/"+kind+".g4sk",pointOwner.transform);var rest=point.RestLocalPose();
     var obj=new MotionObject();for(int i=0;i<rest.Length;i++)obj.bones.Add(new MotionBone{name=point.Rig.Names[i],parent=point.Rig.Parents[i]>=rest.Length||point.Rig.Parents[i]==i?-1:point.Rig.Parents[i],rest=rest[i]});Actor(name,obj);

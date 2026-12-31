@@ -21,8 +21,48 @@ internal static class MotionExpressions {
  }
 }
 internal static class MotionCast {
- // The GLB exporter assigns the initiator s00, then the other objects s01…
- // in document order. Use exactly the same mapping for voice preview/export.
- internal static MotionObject[] Characters(MotionMakerDocument doc)=>doc.objects.Where(o=>o.kind==MotionObjectKind.Character).OrderBy(o=>o.role==MotionCharacterRole.Initiator?0:1).ToArray();
+ // Serialized enum values are independent of event seat order.
+ internal static bool Enemy(MotionCharacterRole role)=>role==MotionCharacterRole.Opponent||role==MotionCharacterRole.OpponentKeeper;
+ internal static int Rank(MotionCharacterRole role)=>role switch {
+  MotionCharacterRole.Initiator=>0, MotionCharacterRole.Partner=>1, MotionCharacterRole.Performer=>2, _=>3
+ };
+ internal static MotionObject[] Characters(MotionMakerDocument doc){
+  // Each copy keeps its own motion seat. Real teammates precede copies for audio.
+  var people=doc.objects.Where(o=>o.kind==MotionObjectKind.Character).ToArray();
+  var lead=people.FirstOrDefault(o=>o.role==MotionCharacterRole.Initiator);
+  return people.OrderBy(o=>o.role==MotionCharacterRole.Initiator&&o!=lead?3:o.role==MotionCharacterRole.OpponentKeeper?4:Enemy(o.role)?5:Rank(o.role)).ToArray();
+ }
+ internal static int Clones(MotionMakerDocument doc)=>Math.Max(0,Characters(doc).Count(o=>o.role==MotionCharacterRole.Initiator)-1);
+ internal static int Own(MotionMakerDocument doc)=>Characters(doc).Count(o=>!Enemy(o.role))-Clones(doc);
+ internal static int Users(MotionMakerDocument doc)=>Characters(doc).Count(o=>Rank(o.role)<2)-Clones(doc);
+ internal static string Limit(IEnumerable<MotionCharacterRole> roles){
+  // Reserve one initiator even while the last one is being replaced.
+  int users=1,own=1,opponents=0;
+  foreach(var role in roles){
+   if(role==MotionCharacterRole.Initiator)continue;
+   if(Enemy(role))opponents++;
+   else {own++;if(Rank(role)<2)users++;}
+  }
+  if(users>4)return "MotionUserLimit";
+  if(own>11)return "MotionTeamLimit";
+  return opponents>11?"MotionOpponentLimit":null;
+ }
+ // Older motion files could store more partners than the gameplay limit.
+ // Keep their seat order and only convert overflow on file import.
+ internal static void UpgradePartners(MotionMakerDocument doc){
+  if(doc?.objects==null)return;
+  foreach(var o in doc.objects.Where(o=>o!=null&&o.kind==MotionObjectKind.Character&&o.role==MotionCharacterRole.Partner).Skip(3))
+   o.role=MotionCharacterRole.Performer;
+ }
+ internal static void ValidateRoles(MotionMakerDocument doc){
+  var error=Limit(Characters(doc).Select(o=>o.role));
+  if(error!=null)throw new InvalidDataException(LocalizationManager.GetText(error,"MotionScene"));
+ }
+ internal static IEnumerable<string> Anchors(MotionMakerDocument doc){
+  yield return "point_eff";yield return "point_s00";yield return "point_s90";
+  if(Characters(doc).Any(o=>o.role==MotionCharacterRole.Performer||Enemy(o.role))||Own(doc)>3){
+   yield return "point_s01";yield return "point_s02";yield return "point_s03";
+  }
+ }
  internal static int Seat(MotionMakerDocument doc,MotionObject obj)=>Array.IndexOf(Characters(doc),obj);
 }

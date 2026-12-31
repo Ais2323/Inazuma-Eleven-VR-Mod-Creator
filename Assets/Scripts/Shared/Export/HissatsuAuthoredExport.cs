@@ -14,13 +14,41 @@ internal sealed class HissatsuAuthoredExport {
  static string Q(string text)=>Newtonsoft.Json.JsonConvert.ToString(text);
  static void Drain(IEnumerator task){try{while(task.MoveNext())if(task.Current is IEnumerator child)Drain(child);}finally{(task as IDisposable)?.Dispose();}}
  internal string Cut(string token,string local,string nativeEvent,string outputCut,HissatsuMotionClip clip,string slot){string result=null;Drain(CutSteps(token,local,nativeEvent,outputCut,clip,slot,value=>result=value));return result;}
- internal IEnumerator CutSteps(string token,string local,string nativeEvent,string outputCut,HissatsuMotionClip clip,string slot,Action<string> ready,Action<float> progress=null,HissatsuEvent template=null){
+ // Work on an export copy. Opponent 0 must have the same slot in every
+ // cut, including those with fewer teammates than the event maximum.
+ internal static void PrepareCast(MotionMakerDocument doc,int ownSeats,int clones=0){
+  MotionBallSource.Restore(doc);
+  if(ownSeats==0)return;
+  foreach(var ball in doc.objects.Where(o=>o.kind==MotionObjectKind.Ball))ball.sourceActor="b000001_s00_p00";
+  bool enemy=MotionCast.Characters(doc).Any(o=>MotionCast.Enemy(o.role));
+  int copies=MotionCast.Clones(doc);
+  if(!enemy&&copies==0)return;
+  // Keep the copy range fixed across cuts with different numbers of players.
+  int missing=ownSeats-clones-MotionCast.Own(doc);
+  for(int i=0;i<missing+(enemy?clones-copies:0);i++){
+   var extra=new MotionObject{kind=MotionObjectKind.Character,role=i<missing?MotionCharacterRole.Performer:MotionCharacterRole.Initiator};
+   extra.Track().Put(0,new MotionKey{visible=false});doc.objects.Add(extra);
+  }
+ }
+ internal static string SeatOptions(MotionMakerDocument doc,int ownSeats,int opponents){
+  int count=MotionCast.Characters(doc).Length;
+  int original=Math.Min(3,ownSeats);
+  var options="";
+  var hide=new List<string>();
+  if(!doc.objects.Any(o=>o.kind==MotionObjectKind.Ball))hide.Add(Q("b000001_s00_p<VARIATION>"));
+  if(ownSeats>0){
+   var copies=Enumerable.Range(original,Math.Max(0,count-original))
+    .Select(i=>"s"+i.ToString("D2")+" = "+Q("s"+(original-1).ToString("D2")));
+   if(count>original)options+=", copies = { "+string.Join(", ",copies)+" }";
+   for(int i=count;i<ownSeats+opponents;i++)hide.Add(Q("s"+i.ToString("D2")));
+  }
+  return options+(hide.Count==0?"":", hide = ["+string.Join(", ",hide)+"]");
+ }
+ internal IEnumerator CutSteps(string token,string local,string nativeEvent,string outputCut,HissatsuMotionClip clip,string slot,Action<string> ready,Action<float> progress=null,HissatsuEvent template=null,int ownSeats=0,int opponents=0,int clones=0){
   Loading.UpdateText("Load export clip "+outputCut);yield return null;
   var doc=(clip.hasEffects?clip.effects.motion:clip.authoredMotion).Copy();
-  MotionBallSource.Restore(doc);doc.Validate();
-  if(doc.objects.Count(o=>o.kind==MotionObjectKind.Character)>4)throw new InvalidDataException("Authored export supports up to four character seats.");
+  PrepareCast(doc,ownSeats,clones);doc.Validate();
   if(doc.lengthFrames>65535)throw new InvalidDataException("Authored clip exceeds the native 65535-frame limit.");
-  if(doc.objects.Any(o=>o.kind==MotionObjectKind.Character&&(o.role==MotionCharacterRole.Opponent||o.role==MotionCharacterRole.OpponentKeeper)))throw new InvalidDataException("Authored opponent/keeper actor bindings are not supported by this export yet.");
   string key=G4Runtime.G4TextureParser.Crc32Utf8(ns).ToString("x8")+"_"+token+"_"+outputCut;string glb="assets/anims/"+key+".glb";string path=Path.Combine(root,glb);Directory.CreateDirectory(Path.GetDirectoryName(path));var glbBytes=HissatsuGlbBuffers.Compact(HissatsuMotionGlb.Encode(doc));File.WriteAllBytes(path,glbBytes);
   actorBanks.Add((local,outputCut),HissatsuAuthoredActorBanks.Build(glbBytes,doc.lengthFrames,outputCut,doc));
   // Menu previews clone the framework-built event before runtime file serving.
@@ -28,9 +56,8 @@ internal sealed class HissatsuAuthoredExport {
   // paths see the repair. Pose scale still controls authored hidden characters.
   var sourceCut=template?.Cuts.FirstOrDefault(c=>c.Name==slot);
   var commands=template?.Commands.Where(c=>c.EffectList&&sourceCut!=null&&c.Frame>=sourceCut.Start&&c.Frame<sourceCut.End).ToArray()??Array.Empty<HissatsuEvent.Command>();
-  int partnerSeat=1;
   foreach(var character in doc.objects.Where(o=>o.kind==MotionObjectKind.Character)){
-   int seat=character.role==MotionCharacterRole.Initiator?0:partnerSeat++;
+   int seat=MotionCast.Seat(doc,character);
    string actor="c00<TYPE><NO>_s"+seat.ToString("D2")+"_p<VARIATION>";
    if(commands.Any(c=>c.Code==0xAFE3804D&&c.Args.Length==2&&c.Text(0)==actor&&c.Number(1)==0))
     effects.Append("\n[[event_command]]\nevent = ").Append(Q(nativeEvent)).Append("\nlist = \"eff\"\ncommand = \"CMD_AFE3804D\"\ncuts = [").Append(Q(outputCut)).Append("]\nargs = [").Append(Q(actor)).Append(", 0]\nset = [").Append(Q(actor)).Append(", 1]\n");
@@ -88,7 +115,7 @@ internal sealed class HissatsuAuthoredExport {
      yield return null;
     }}finally{runtime.Dispose();CharacterManager.DestroyRuntimeObject(owner);CharacterManager.DestroyRuntimeObject(cameraObject);}
   }
-  ready("{ glb = "+Q(glb)+", action = \"motion\", slot = "+Q(slot)+", effects = false"+(doc.objects.Any(o=>o.kind==MotionObjectKind.Ball)?"":", hide = [\"b000001_s00_p<VARIATION>\"]")+" }");
+  ready("{ glb = "+Q(glb)+", action = \"motion\", slot = "+Q(slot)+", effects = false"+SeatOptions(doc,ownSeats,opponents)+" }");
  }
  internal void Finish(StringBuilder animations){animations.Append(cameras);if(effects.Length>30){string path=Path.Combine(root,"content/effects/hissatsumaker.toml");Directory.CreateDirectory(Path.GetDirectoryName(path));File.WriteAllText(path,effects.ToString(),new UTF8Encoding(false));}}
 }

@@ -44,13 +44,24 @@ using System;using System.Collections.Generic;using System.IO;using System.Linq;
  public int version=1;public MotionMakerDocument motion;
  public void Validate(){if(version!=1||motion==null||!motion.effectWorkspace)throw new InvalidDataException("Invalid EffectMaker document.");motion.Validate();}
  public EffectMakerDocument Copy()=>JsonUtility.FromJson<EffectMakerDocument>(JsonUtility.ToJson(this));
- public static EffectMakerDocument Read(string path){var d=ImportedImageLibrary.Deserialize<EffectMakerDocument>(File.ReadAllText(path));if(d==null)throw new InvalidDataException("Empty effect file.");d.Validate();return d;}
+ public static EffectMakerDocument Read(string path){var d=ImportedImageLibrary.Deserialize<EffectMakerDocument>(File.ReadAllText(path));if(d==null)throw new InvalidDataException("Empty effect file.");MotionCast.UpgradePartners(d.motion);d.Validate();return d;}
  public void Write(string path){Validate();File.WriteAllText(path,ImportedImageLibrary.Serialize(this),new UTF8Encoding(false));}
  internal static MotionMakerDocument WithMotion(MotionMakerDocument motion,MotionMakerDocument previous=null){
   if(motion.effectWorkspace)throw new InvalidDataException("Choose a motion file, not an effect workspace.");var d=motion.Copy();d.effectWorkspace=true;d.effects=new();
   if(previous!=null){var copy=previous.Copy();
    foreach(var edit in MotionTimeEdit.Changes(previous,motion))edit.Linked(copy);
-   d.effects=copy.effects;d.audio=copy.audio;d.audioTechnique=copy.audioTechnique;d.audioInitialized=copy.audioInitialized;d.audioEdited=copy.audioEdited;d.objects.RemoveAll(o=>o.kind==MotionObjectKind.Audio);d.objects.AddRange(copy.objects.Where(o=>o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio));EffectAudioCatalog.RemapSpeakers(copy,d);foreach(var layer in d.effects.Where(e=>e.assembly&&e.follow!=EffectFollow.World||e.ballAura&&!string.IsNullOrEmpty(e.followObject))){var old=copy.objects.FirstOrDefault(o=>o.id==layer.followObject);var target=d.objects.FirstOrDefault(o=>o.id==layer.followObject)??(old==null?null:d.objects.FirstOrDefault(o=>o.kind==old.kind&&(old.kind!=MotionObjectKind.Character||o.role==old.role)));if(target==null||!string.IsNullOrEmpty(layer.followBone)&&!target.bones.Any(b=>b.name==layer.followBone))throw new InvalidDataException("New motion is missing an effect attachment target.");layer.followObject=target.id;}}EffectAudioCatalog.Initialize(d);return d;
+   d.effects=copy.effects;d.audio=copy.audio;d.audioTechnique=copy.audioTechnique;d.audioInitialized=copy.audioInitialized;d.audioEdited=copy.audioEdited;d.objects.RemoveAll(o=>o.kind==MotionObjectKind.Audio);d.objects.AddRange(copy.objects.Where(o=>o.kind==MotionObjectKind.Effect||o.kind==MotionObjectKind.Audio));EffectAudioCatalog.RemapSpeakers(copy,d);
+   foreach(var layer in d.effects.Where(e=>e.assembly&&e.follow!=EffectFollow.World||e.ballAura&&!string.IsNullOrEmpty(e.followObject))){
+    var old=copy.objects.FirstOrDefault(o=>o.id==layer.followObject);
+    var target=d.objects.FirstOrDefault(o=>o.id==layer.followObject);
+    if(target==null&&old!=null){
+     // A replacement motion can regenerate IDs. Keep the ordinal within
+     // each role so a missing copy never silently attaches to the lead.
+     bool SameRole(MotionObject o)=>o.kind==old.kind&&(old.kind!=MotionObjectKind.Character||o.role==old.role);
+     int ordinal=copy.objects.TakeWhile(o=>o!=old).Count(SameRole);
+     target=d.objects.Where(SameRole).Skip(ordinal).FirstOrDefault();
+    }
+    if(target==null||!string.IsNullOrEmpty(layer.followBone)&&!target.bones.Any(b=>b.name==layer.followBone))throw new InvalidDataException("New motion is missing an effect attachment target.");layer.followObject=target.id;}}EffectAudioCatalog.Initialize(d);return d;
  }
 }
 

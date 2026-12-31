@@ -17,13 +17,15 @@ internal sealed class MotionRuntime : IDisposable {
   yield return Synchronize(cancelled);if(!cancelled())Evaluate(0);
  }
  internal IEnumerator Synchronize(Func<bool> cancelled){
+  var lead=MotionCast.Characters(Document).FirstOrDefault(c=>c.role==MotionCharacterRole.Initiator);
   foreach(var pair in Actors)pair.Value.Root.SetActive(Document.objects.Any(o=>o.id==pair.Key));
   foreach(var o in Document.objects.Where(o=>o.kind==MotionObjectKind.Character||o.kind==MotionObjectKind.Ball)){
    if(cancelled())yield break;
-   string appearance=o.kind==MotionObjectKind.Character?o.characterId+"|"+o.bodyFamily:"ball";
+   var model=o.kind==MotionObjectKind.Character&&o.role==MotionCharacterRole.Initiator?lead:o;
+   string appearance=o.kind==MotionObjectKind.Character?model.characterId+"|"+o.bodyFamily:"ball";
    Actors.TryGetValue(o.id,out var actor);
    if(actor==null||appearances[o.id]!=appearance){
-    var replacement=o.kind==MotionObjectKind.Character?HissatsuActor.Demo(o.id,Root.transform,o.characterId,o.bodyFamily):HissatsuActor.Resource(o.id,"chr/b000001/b000001.g4pkm",Root.transform,true);
+    var replacement=o.kind==MotionObjectKind.Character?HissatsuActor.Demo(o.id,Root.transform,model.characterId,o.bodyFamily):HissatsuActor.Resource(o.id,"chr/b000001/b000001.g4pkm",Root.transform,true);
     if(o.kind==MotionObjectKind.Character&&o.bones.Any(b=>!replacement.Rig.Names.Contains(b.name))){CharacterManager.DestroyRuntimeObject(replacement.Root);throw new InvalidOperationException("Incompatible motion skeleton: "+o.name);}
     if(actor!=null){actor.Root.SetActive(false);CharacterManager.DestroyRuntimeObject(actor.Root);}
     actor=replacement;Actors[o.id]=actor;appearances[o.id]=appearance;
@@ -88,10 +90,35 @@ internal sealed class MotionRuntime : IDisposable {
    }
    // A cut can show only the ball or an effect. Keep one real actor with
    // its hidden keys so role validation and later editing still work.
-   var lead=d.objects.FirstOrDefault(o=>o.kind==MotionObjectKind.Character);
-   if(d.objects.Any(o=>o.kind==MotionObjectKind.Character&&o.Track().keys.Any(k=>k.visible)))lead=null;
-   d.objects.RemoveAll(o=>o!=lead&&o.kind!=MotionObjectKind.Camera&&!o.Track().keys.Any(k=>k.visible));
-   bool initiator=false;foreach(var o in d.objects.Where(o=>o.kind==MotionObjectKind.Character)){o.role=initiator?MotionCharacterRole.Partner:MotionCharacterRole.Initiator;initiator=true;}
+   var declarations=ev.Commands.Where(c=>c.Code==HissatsuEvent.Actor&&c.Text(0)!=null)
+    .GroupBy(c=>p.Expand(c.Text(0))).ToDictionary(g=>g.Key,g=>g.First());
+   HissatsuEvent.Command Declaration(MotionObject o)=>o.sourceActor!=null&&declarations.TryGetValue(o.sourceActor,out var row)?row:null;
+   var people=d.objects.Where(o=>o.kind==MotionObjectKind.Character)
+    .OrderBy(o=>Declaration(o)?.Number(2)==7?1:0).ThenBy(o=>Declaration(o)?.Number(4)??0).ToArray();
+   var lead=people.FirstOrDefault();
+   // Preserve earlier slots when only a later teammate or opponent is on camera.
+   var retained=new HashSet<MotionObject>();
+   if(lead!=null)retained.Add(lead);
+   foreach(var side in people.GroupBy(o=>Declaration(o)?.Number(2)==7)){
+    var slots=side.ToArray();
+    int last=Array.FindLastIndex(slots,o=>o.Track().keys.Any(k=>k.visible));
+    for(int i=0;i<=last;i++)retained.Add(slots[i]);
+   }
+   d.objects.RemoveAll(o=>!retained.Contains(o)&&o.kind!=MotionObjectKind.Camera&&!o.Track().keys.Any(k=>k.visible));
+   int own=0;
+   bool assignedDirectOpponent=false;
+   foreach(var o in people.Where(o=>d.objects.Contains(o))){
+    var declaration=Declaration(o);
+    if(declaration?.Number(2)==7&&o!=lead){
+     bool direct=!assignedDirectOpponent&&declaration.Number(4)==0;
+     o.role=direct?MotionCharacterRole.OpponentKeeper:MotionCharacterRole.Opponent;
+     assignedDirectOpponent|=direct;
+     continue;
+    }
+    if(declaration?.Number(2)==6&&declaration.Number(4)==0){o.role=MotionCharacterRole.Initiator;own=1;continue;}
+    o.role=own==0?MotionCharacterRole.Initiator:own<4?MotionCharacterRole.Partner:MotionCharacterRole.Performer;
+    own++;
+   }
    foreach(var t in d.objects.SelectMany(o=>o.tracks))Reduce(t);
    d.Validate();ready(d);
   }finally{p.Dispose();}

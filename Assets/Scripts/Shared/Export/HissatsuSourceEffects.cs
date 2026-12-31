@@ -22,11 +22,11 @@ internal static class HissatsuSourceEffects {
   var args=table.Rows.First(r=>r.Name=="EVENT_COMMAND_ARGS").Clone();
   var objects=doc.objects.Where(o=>o.kind==MotionObjectKind.Character||o.kind==MotionObjectKind.Ball).ToArray();
   var source=HissatsuEvent.Read(native);
-  table.Rows.Clear();int partner=1;
+  table.Rows.Clear();
   foreach(var obj in objects){
-   int seat=obj.role==MotionCharacterRole.Initiator?0:partner;
+   int seat=MotionCast.Seat(doc,obj);
    string actor=obj.kind==MotionObjectKind.Ball?"b000001_s00_p<VARIATION>":source.Commands.Where(c=>c.Code==HissatsuEvent.Actor||c.Code==HissatsuEvent.Model).Select(c=>c.Text(0)).FirstOrDefault(a=>a?.StartsWith("c00",StringComparison.Ordinal)==true&&a.Contains("_s"+seat.ToString("D2")+"_"))??"c00<TYPE><NO>_s"+seat.ToString("D2")+"_p<VARIATION>";
-   if(obj.kind==MotionObjectKind.Character&&obj.role!=MotionCharacterRole.Initiator)partner++;
+
    if(obj.kind==MotionObjectKind.Ball){
     // Authored keys use the editor's scene coordinates. The template's ball
     // belongs to the incoming opponent anchor (s90), which offsets these keys

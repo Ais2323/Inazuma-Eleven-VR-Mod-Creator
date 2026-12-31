@@ -195,7 +195,7 @@ end
   var entries=voices.Distinct().OrderBy(v=>v.frame).ToArray();if(entries.Length==0)return;int lead=VoiceLead(baseEvent);output.Append("voices = [\n");
   foreach(var voice in entries)output.Append("  { cue = ").Append(Q(voice.cue)).Append(", seat = ").Append(Q("s"+voice.seat.ToString("D2"))).Append(", frame = ").Append(Math.Max(0,voice.frame-lead)).Append(" },\n");output.Append("]\n");
  }
- internal static IEnumerator Build(string root,string token,string eventId,string baseEvent,HissatsuClipSequence sequence,StringBuilder declarations,StringBuilder scripts,string techniqueCue,StringBuilder voiceOutput,int participants,List<string> filters,string[] inherited){
+ internal static IEnumerator Build(string root,string token,string eventId,string baseEvent,HissatsuClipSequence sequence,StringBuilder declarations,StringBuilder scripts,string techniqueCue,StringBuilder voiceOutput,int participants,List<string> filters,string[] inherited,int ownSeats=0){
   var jobs=new List<Job>();var voices=new List<(int frame,int seat,string cue)>();float start=0;
   var branches=new Dictionary<(int frame,int seat,string cue),(string flag,int value)>();
   bool conditional=EffectAudioCatalog.Read(baseEvent).Any(s=>s.branch!=VoiceBranch.Always);
@@ -213,7 +213,17 @@ end
     if(layer.shout){
      string cue=EffectAudioCatalog.VoiceCue(layer,doc,techniqueCue);
      if(string.IsNullOrEmpty(cue))continue;
-     foreach(int seat in EffectAudioCatalog.Speakers(layer,doc)){
+     foreach(int speaker in EffectAudioCatalog.Speakers(layer,doc)){
+      int seat=speaker;
+      // An expanded event reserves its maximum friendly cast before opponents.
+      // Untouched native cues already contain their absolute seat number.
+      if(ownSeats>0&&(clip.IsAuthored||clip.hasEffects)){
+       var actor=EffectAudioCatalog.VoiceCast(doc).ElementAtOrDefault(speaker);
+       if(actor!=null&&MotionCast.Enemy(actor.role)){
+        int enemy=Array.IndexOf(MotionCast.Characters(doc).Where(o=>MotionCast.Enemy(o.role)).ToArray(),actor);
+        if(enemy>=0)seat=ownSeats+enemy;
+       }
+      }
       var item=((int)Math.Round(start*60)+key.frame,seat,cue);
       var rule=(layer.voiceBranch==VoiceBranch.Always?"NONE":layer.voiceFlag,layer.voiceBranch==VoiceBranch.Full?1:0);
       if(branches.TryGetValue(item,out var existing)&&existing!=rule){

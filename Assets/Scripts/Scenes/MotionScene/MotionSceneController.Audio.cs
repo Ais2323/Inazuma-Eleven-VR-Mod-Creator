@@ -15,6 +15,7 @@ public sealed partial class MotionSceneController {
   audioPlayback??=new EffectAudioPlayback(gameObject);yield return audioPlayback.Prepare(new[]{new EffectAudioPlayback.Span(value,0,value.Duration)},cancelled);
  }
  void LateUpdate(){
+  if(Effects==null){UpdateRoleList(roleDropdown,Selected);UpdateRoleList(addRoleDropdown,null);}
   if(doc==null||!doc.effectWorkspace)return;
   if(doc.voiceCast==null)EffectAudioCatalog.BindCast(doc,EffectEditorSession.VoiceRoster);
   audioPlayback??=new EffectAudioPlayback(gameObject);
