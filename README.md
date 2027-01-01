@@ -55,6 +55,13 @@ This ensures that the additional stats from Inazuma Fantasy are correctly applie
 
 Additionally, select "Inazuma Fantasy" as the "Export type" under "Merge Export" to export the Inazuma Fantasy mod.
 
+## Supports Hissatsu Telop Maker
+<img width="955" height="533" alt="image" src="https://github.com/user-attachments/assets/78c215da-7076-4914-86a1-e34ffee833a1" />
+
+Requires the path to the folder containing the application.
+Also requires the `HissatsuTelopCLI.exe` executable (found in `HLM_CLI_Addons.zip`) to be installed.
+https://github.com/Enhanc3Aiden/HissatsuTelopMaker/
+
 ## Portable settings and translations
 
 Desktop players read `setting.json` and the `Localization/` directory next to the executable (outside the `.app` bundle on macOS). They do not read or migrate files from the old persistent-data location.
