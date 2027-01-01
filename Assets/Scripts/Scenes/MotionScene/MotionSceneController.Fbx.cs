@@ -9,42 +9,41 @@ using SFB;
 
 public sealed partial class MotionSceneController
 {
-    GameObject fbxActions,fbxModal;
+    [SerializeField] GameObject fbxActions;
+    [SerializeField] Button importMotion, reuseMotion, exportMotion;
+    [SerializeField] GameObject fbxModal;
+    [SerializeField] Text mappingTitle, mappingInfo, reuseHint, boneLabel;
+    [SerializeField] Dropdown motionTakes, boneChoice;
+    [SerializeField] InputField mappingFirst, mappingLast;
+    [SerializeField] Toggle importMovement;
+    [SerializeField] InputField[] motionOrigin;
+    [SerializeField] ScrollRect mappingScroll;
+    [SerializeField] Button autoMap, previewMapping, cancelMapping, applyMapping;
     MotionMakerDocument fbxPreview;
     float fbxStartTime;
     int fbxLength;
 
-    static RectTransform FbxRect(Transform parent,string name,float x,float y,float w,float h){
-        var r=new GameObject(name,typeof(RectTransform)).GetComponent<RectTransform>();
-        r.SetParent(parent,false);PlaceFbx(r,x,y,w,h);
-        return r;
+    readonly List<GameObject> mappingRows = new();
+
+    static void BindMappingButton(Button button, Action action)
+    {
+        button.onClick.AddListener(() => {
+            try { action(); }
+            catch (Exception e) { AppLog.Exception(e, button); }
+        });
     }
-    static void PlaceFbx(Component c,float x,float y,float w,float h){
-        var r=(RectTransform)c.transform;
-        r.anchorMin=r.anchorMax=r.pivot=new Vector2(0,1);
-        r.anchoredPosition=new Vector2(x,-y);r.sizeDelta=new Vector2(w,h);
-        foreach(var loc in c.GetComponentsInChildren<LocalizationObject>(true))loc.enabled=false;
-    }
-    Button FbxButton(Transform parent,string key,int x,int y,int w,Action click){
-        var b=Instantiate(playButton,parent,false);PlaceFbx(b,x,y,w,32);
-        b.name=key;b.onClick=new Button.ButtonClickedEvent();b.interactable=true;
-        b.onClick.AddListener(()=>{try{click();}catch(Exception e){AppLog.Exception(e,this);}});
-        var label=b.GetComponentInChildren<Text>();
-        LocalizationObject.BindText(label,key,"MotionScene");
-        label.resizeTextForBestFit=true;label.resizeTextMinSize=10;
-        if(key!="TimeCancel")LocalizationObject.Describe(b,key+"Description");
-        return b;
-    }
+
     void BindFbxActions(){
         if(Effects!=null)return;
-        var inspector=appearanceButton.transform.parent;
-        var help=inspector.Find("NavigationHelp") as RectTransform;
-        if(help){help.anchoredPosition=new Vector2(8,-516);help.sizeDelta=new Vector2(304,145);}
-        var row=FbxRect(inspector,"Actor FBX",8,478,304,32);
-        fbxActions=row.gameObject;
-        FbxButton(row,"FbxImportMotion",0,0,100,OpenFbxMotion);
-        FbxButton(row,"FbxReuse",102,0,100,ReuseMotion);
-        FbxButton(row,"FbxExportMotion",204,0,100,()=>{
+        void Bind(Button button, Action action){
+            button.onClick.AddListener(()=>{
+                try { action(); }
+                catch(Exception e) { AppLog.Exception(e,this); }
+            });
+        }
+        Bind(importMotion,OpenFbxMotion);
+        Bind(reuseMotion,ReuseMotion);
+        Bind(exportMotion,()=>{
             playing=false;StopAudio();
             string file=StandaloneFileBrowser.SaveFilePanel(T("FbxExportMotion"),"","Motion","fbx");
             if(string.IsNullOrWhiteSpace(file))return;
@@ -52,12 +51,26 @@ public sealed partial class MotionSceneController
             File.WriteAllBytes(file,BinaryFbxExporter.EncodeMotion(Selected,doc.lengthFrames));
             AppLog.Result(T("MotionSaved")+" "+file);
         });
-        row.gameObject.SetActive(false);
+        fbxActions.SetActive(false);
     }
     void CloseFbxMotion(bool restore=true){
         fbxPreview=null;
-        if(!fbxModal)return;
-        fbxModal.SetActive(false);Destroy(fbxModal);fbxModal=null;
+        if (!fbxModal || !fbxModal.activeSelf) return;
+        fbxModal.SetActive(false);
+        motionTakes.onValueChanged.RemoveAllListeners();
+        mappingFirst.onValueChanged.RemoveAllListeners();
+        mappingLast.onValueChanged.RemoveAllListeners();
+        importMovement.onValueChanged.RemoveAllListeners();
+        foreach (var input in motionOrigin) input.onValueChanged.RemoveAllListeners();
+        foreach (var button in new[]{autoMap,previewMapping,cancelMapping,applyMapping})
+            button.onClick.RemoveAllListeners();
+        foreach (var row in mappingRows)
+            if (row)
+            {
+                row.SetActive(false);
+                CharacterManager.DestroyRuntimeObject(row);
+            }
+        mappingRows.Clear();
         if(restore)Evaluate();
     }
     void UpdateFbxPreview(){
@@ -146,59 +159,37 @@ public sealed partial class MotionSceneController
         bool reuse=sources!=null;
         int Last()=>reuse?doc.lengthFrames:data.Last;
         var actor=Selected;
-        var overlay=FbxRect(keyText.GetComponentInParent<Canvas>().transform,"Motion FBX",0,0,0,0);
-        fbxModal=overlay.gameObject;
-        overlay.anchorMax=Vector2.one;overlay.offsetMin=overlay.offsetMax=Vector2.zero;
-        overlay.gameObject.AddComponent<Image>().color=new Color(0,0,0,.08f);
-        var panel=FbxRect(overlay,"Mapping",-8,8,404,656);
-        panel.anchorMin=panel.anchorMax=panel.pivot=Vector2.one;
-        panel.gameObject.AddComponent<Image>().color=new Color(.12f,.14f,.17f);
-        Text Label(Transform parent,string text,int x,int y,int width){
-            var t=Instantiate(keyText,parent,false);PlaceFbx(t,x,y,width,28);
-            t.text=text;t.alignment=TextAnchor.MiddleLeft;t.resizeTextForBestFit=true;
-            t.resizeTextMinSize=10;t.resizeTextMaxSize=17;t.color=Color.white;return t;
-        }
-        Dropdown Choices(Transform parent,int x,int y,int width,List<string> items,int index){
-            var d=Instantiate(roleDropdown,parent,false);PlaceFbx(d,x,y,width,28);
-            d.gameObject.SetActive(true);d.interactable=true;d.onValueChanged=new Dropdown.DropdownEvent();
-            d.ClearOptions();d.AddOptions(items);d.SetValueWithoutNotify(index);return d;
-        }
+        CloseFbxMotion(false);
+        fbxModal.transform.SetAsLastSibling();
+        fbxModal.SetActive(true);
         var map=reuse?new Dictionary<int,int>():data.Auto(actor);
         var nodes=Enumerable.Range(0,data?.names.Length??0).Where(i=>data.kind[i]!=0).ToList();
         var names=nodes.Select(i=>data.names[i]+" ["+i+"]").ToList();names.Insert(0,"—");
-        Label(panel,T(reuse?"FbxReuse":"FbxImportMotion")+" / "+actor.name,10,5,384);
-        var takes=Choices(panel,10,39,384,reuse?sources.Select(o=>$"{doc.objects.IndexOf(o)+1}  {o.name}").ToList():data.takes.Select((n,i)=>$"{i+1}  {n}").ToList(),take);
-        var info=Label(panel,"",10,72,384);
-        InputField Boundary(string key,int x,int value){
-            Label(panel,T(key),x,104,112);
-            var input=Instantiate(positionInputs[0],panel,false);
-            input.name=key;PlaceFbx(input,x+112,104,76,28);
-            input.onEndEdit=new InputField.EndEditEvent();input.onValueChanged=new InputField.OnChangeEvent();
-            input.contentType=InputField.ContentType.IntegerNumber;input.interactable=true;
-            input.SetTextWithoutNotify(value.ToString());
-            return input;
-        }
-        var begin=Boundary("FbxFirst",10,0);
-        var end=Boundary("FbxLast",204,Last());
-        var scroll=FbxRect(panel,"Bones",10,140,384,356);
-        scroll.gameObject.AddComponent<Image>().color=new Color(0,0,0,.2f);
-        scroll.gameObject.AddComponent<RectMask2D>();
-        var list=scroll.gameObject.AddComponent<ScrollRect>();list.horizontal=false;list.scrollSensitivity=32;
-        list.viewport=scroll;list.movementType=ScrollRect.MovementType.Clamped;
-        var content=FbxRect(scroll,"Content",0,0,384,0);list.content=content;
+        mappingTitle.text=T(reuse?"FbxReuse":"FbxImportMotion")+" / "+actor.name;
+        var takes=motionTakes;
+        takes.ClearOptions();
+        takes.AddOptions(reuse?sources.Select(o=>$"{doc.objects.IndexOf(o)+1}  {o.name}").ToList():data.takes.Select((n,i)=>$"{i+1}  {n}").ToList());
+        takes.SetValueWithoutNotify(take);
+        var info=mappingInfo;
+        var begin=mappingFirst;
+        var end=mappingLast;
+        begin.SetTextWithoutNotify("0");
+        end.SetTextWithoutNotify(Last().ToString());
+        var content=mappingScroll.content;
+        mappingScroll.StopMovement();
+        content.anchoredPosition=Vector2.zero;
+        mappingScroll.gameObject.SetActive(!reuse);
+        autoMap.gameObject.SetActive(!reuse);
+        reuseHint.gameObject.SetActive(reuse);
         var rows=new Dictionary<int,Dropdown>();
-        var enabledMove=Instantiate(boneLock,panel,false);PlaceFbx(enabledMove,10,503,384,30);
-        enabledMove.gameObject.SetActive(true);enabledMove.onValueChanged=new Toggle.ToggleEvent();
+        var enabledMove=importMovement;
         enabledMove.SetIsOnWithoutNotify(false);
-        var caption=enabledMove.GetComponentInChildren<Text>();
-        if(caption)caption.text=T("FbxMove");else Label(panel,T("FbxMove"),44,503,338).raycastTarget=false;
-        var fields=new InputField[3];var origin=actor.Pose("",frame).position;
+        var fields=motionOrigin;
+        var origin=actor.Pose("",frame).position;
         for(int i=0;i<3;i++){
-            Label(panel,"XYZ"[i].ToString(),10+130*i,540,20);
-            var input=fields[i]=Instantiate(positionInputs[i],panel,false);PlaceFbx(input,30+130*i,540,104,28);
-            input.onEndEdit=new InputField.EndEditEvent();input.onValueChanged=new InputField.OnChangeEvent();
-            input.interactable=false;input.SetTextWithoutNotify(Number(origin[i]));
-            input.onValueChanged.AddListener(_=>Reset());
+            fields[i].interactable=false;
+            fields[i].SetTextWithoutNotify(Number(origin[i]));
+            fields[i].onValueChanged.AddListener(_=>Reset());
         }
         void Reset(){
             if(fbxPreview!=null){fbxPreview=null;Evaluate();}
@@ -211,18 +202,24 @@ public sealed partial class MotionSceneController
         }
         begin.onValueChanged.AddListener(_=>Reset());
         end.onValueChanged.AddListener(_=>Reset());
-        if(reuse){
-            scroll.gameObject.SetActive(false);
-            Label(panel,T("FbxReuseHint"),10,152,384);
-        } else foreach(var rule in HumanoidBoneMapping.Rules){
+        if(!reuse)foreach(var rule in HumanoidBoneMapping.Rules){
             int target=actor.bones.FindIndex(b=>b.name==rule.game);if(target<0)continue;
-            int y=rows.Count*33;
-            Label(content,rule.human+" / "+rule.game,3,y,180);
-            var d=Choices(content,185,y,195,names,map.TryGetValue(target,out int s)?nodes.IndexOf(s)+1:0);
+            var offset=Vector2.down*(rows.Count*33);
+            var label=Instantiate(boneLabel,content,false);
+            var d=Instantiate(boneChoice,content,false);
+            mappingRows.Add(label.gameObject);
+            mappingRows.Add(d.gameObject);
+            label.text=rule.human+" / "+rule.game;
+            label.rectTransform.anchoredPosition+=offset;
+            ((RectTransform)d.transform).anchoredPosition+=offset;
+            d.AddOptions(names);
+            d.SetValueWithoutNotify(map.TryGetValue(target,out int s)?nodes.IndexOf(s)+1:0);
+            label.gameObject.SetActive(true);
+            d.gameObject.SetActive(true);
             rows[target]=d;
             d.onValueChanged.AddListener(v=>{if(v==0)map.Remove(target);else map[target]=nodes[v-1];Reset();});
         }
-        content.sizeDelta=new Vector2(384,rows.Count*33);
+        content.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical,rows.Count*33);
         takes.onValueChanged.AddListener(i=>{
             try{
                 if(!reuse)data=CharacterFbxMotion.Read(bytes,i);
@@ -255,14 +252,14 @@ public sealed partial class MotionSceneController
             CloseFbxMotion(false);selectedKeys.Clear();selectedKey=-1;
             Edit(()=>{actor.tracks=result.tracks;doc.lengthFrames=duration;});
         }
-        if(!reuse)FbxButton(panel,"FbxAuto",10,580,184,()=>{
+        if(!reuse)BindMappingButton(autoMap,()=>{
             map=data.Auto(actor);
             foreach(var item in rows)item.Value.SetValueWithoutNotify(map.TryGetValue(item.Key,out int s)?nodes.IndexOf(s)+1:0);
             Reset();
         });
-        FbxButton(panel,"FbxPreview",201,580,193,()=>Bake(false));
-        FbxButton(panel,"TimeCancel",10,618,184,()=>CloseFbxMotion());
-        FbxButton(panel,"FbxApply",201,618,193,()=>Bake(true));
+        BindMappingButton(previewMapping,()=>Bake(false));
+        BindMappingButton(cancelMapping,()=>CloseFbxMotion());
+        BindMappingButton(applyMapping,()=>Bake(true));
         Reset();
     }
 }

@@ -48,7 +48,7 @@ public sealed class HissatsuMakerDocument
         // Only fill missing languages on the export copy. Keep translation fields editable.
         var copy=(HissatsuMakerDocument)MemberwiseClone();
         copy.info=info.Select(i=>string.IsNullOrWhiteSpace(i.name)
-            ?new HissatsuLocalizedInfo{locale=i.locale,name=fallback.name,description=string.IsNullOrWhiteSpace(i.description)?fallback.description:i.description,telopPng=i.telopPng}
+            ?new HissatsuLocalizedInfo{locale=i.locale,name=fallback.name,description=string.IsNullOrWhiteSpace(i.description)?fallback.description:i.description,telopPng=i.telopPng,telopFontId=i.telopFontId}
             :i).ToList();
         return copy;
     }
@@ -137,6 +137,7 @@ public sealed class HissatsuLocalizedInfo {
     public string locale,name,description;
     // The localized name supplies generated title text. PNG travels with the save file.
     public string telopPng;
+    public string telopFontId;
 }
 [Serializable]
 public sealed class HissatsuMotionClip

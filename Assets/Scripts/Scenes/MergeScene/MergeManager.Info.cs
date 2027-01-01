@@ -18,8 +18,8 @@ public partial class MergeManager
     string sourceFolder = "", infoPath;
     Dropdown language;
     Toggle force;
-    RawImage preview, offPreview;
-    Button offButton, resetOff;
+    [SerializeField] RawImage preview, offPreview;
+    [SerializeField] Button offButton, resetOff;
     CancellationTokenSource translation;
     static readonly string[] locales = CharacterIdentityCatalog.Locales;
     static readonly string[] extensions = { "charamaker", "uniformmaker", "hissatsumaker", "infomaker" };
@@ -31,7 +31,7 @@ public partial class MergeManager
     InputField Field(string key) => infoScroll.content.Find(key).GetComponent<InputField>();
     static string T(string key) => LocalizationManager.GetText(key, "MergeScene");
 
-    Text catalogStatus;
+    [SerializeField] Text catalogStatus;
     System.Threading.Tasks.Task<FantasyManualCatalogNumbers.Inspection> catalogScan;
     HissatsuMakerDocument[] catalogSkills = Array.Empty<HissatsuMakerDocument>();
     string catalogError, skillError;
@@ -98,24 +98,7 @@ public partial class MergeManager
         });
         saveButton.onClick.AddListener(() => Loading.Perform(SaveInfo, "LoadingSave"));
         var content = infoScroll.content;
-        int index = content.Find("DescriptionLabel").GetSiblingIndex();
-        var numberLabel = Instantiate(content.Find("AuthorLabel"), content);
-        numberLabel.name = "CatalogIdLabel";
-        numberLabel.SetSiblingIndex(index);
-        LocalizationObject.BindText(numberLabel.GetComponent<Text>(), "CatalogId", "MergeScene");
-        var number = Instantiate(Field("Author"), content);
-        number.name = "CatalogId";
-        number.transform.SetSiblingIndex(index + 1);
-        number.contentType = InputField.ContentType.Standard;
-        number.characterLimit = 0;
-        catalogStatus = new GameObject("CatalogStatus", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-        catalogStatus.transform.SetParent(content, false);
-        catalogStatus.transform.SetSiblingIndex(index + 2);
-        catalogStatus.font = number.textComponent.font;
-        catalogStatus.fontSize = 16;
-        catalogStatus.supportRichText = false;
-        catalogStatus.raycastTarget = false;
-        catalogStatus.gameObject.SetActive(false);
+        var number = Field("CatalogId");
         number.onValueChanged.AddListener(value => {
             info.manualCatalogId = value;
             CheckCatalogId();
@@ -134,40 +117,10 @@ public partial class MergeManager
         force.onValueChanged.AddListener(v => info.forceSeries = v);
         content.Find("Translate").GetComponent<Button>().onClick.AddListener(Translate);
         var iconButton = content.Find("Icon").GetComponent<Button>();
-        Button AddIconButton(string key, UnityEngine.Events.UnityAction action)
-        {
-            var button = Instantiate(iconButton, content);
-            button.name = key;
-            LocalizationObject.BindText(button.GetComponentInChildren<Text>(true), key, "MergeScene");
-            LocalizationObject.Describe(button, key + "Description");
-            button.onClick.AddListener(action);
-            return button;
-        }
-        preview = new GameObject("Preview", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
-        preview.transform.SetParent(content, false);
-        preview.rectTransform.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, 96);
-        preview.raycastTarget = false;
-        preview.gameObject.AddComponent<LayoutElement>().preferredWidth = 144;
-        preview.transform.SetSiblingIndex(iconButton.transform.GetSiblingIndex() + 1);
-        offButton = AddIconButton("IconOff", () => Loading.Perform(() => ChooseIcon(true), "LoadingRead"));
-        offButton.transform.SetSiblingIndex(preview.transform.GetSiblingIndex() + 1);
-        offPreview = Instantiate(preview, content);
-        offPreview.name = "OffPreview";
-        offPreview.transform.SetSiblingIndex(offButton.transform.GetSiblingIndex() + 1);
-        resetOff = AddIconButton("ResetIconOff", () => { info.iconOff = null; RefreshIcon(); });
-        resetOff.transform.SetSiblingIndex(offPreview.transform.GetSiblingIndex() + 1);
+        offButton.onClick.AddListener(() => Loading.Perform(() => ChooseIcon(true), "LoadingRead"));
+        resetOff.onClick.AddListener(() => { info.iconOff = null; RefreshIcon(); });
         iconButton.onClick.AddListener(() => Loading.Perform(() => ChooseIcon(false), "LoadingRead"));
-        content.GetComponent<VerticalLayoutGroup>().childForceExpandWidth = false;
-        foreach (RectTransform child in content) {
-            if (child == preview.transform || child == offPreview.transform) continue;
-            (child.GetComponent<LayoutElement>() ?? child.gameObject.AddComponent<LayoutElement>()).flexibleWidth = 1;
-        }
-        Field("Description").lineType = InputField.LineType.MultiLineNewline;
-        Field("Description").textComponent.alignment = TextAnchor.UpperLeft;
-        foreach (var field in content.GetComponentsInChildren<InputField>(true)) {
-            field.placeholder.gameObject.SetActive(false);
-            field.placeholder = null;
-        }
+
         modNameInput.onValueChanged.AddListener(v => { info.modName = v; CheckCatalogId(); });
         Field("Author").onValueChanged.AddListener(v => info.author = v);
         Field("Version").onValueChanged.AddListener(v => { if (Fantasy) info.fantasyVersion = v; else info.violaVersion = v; });

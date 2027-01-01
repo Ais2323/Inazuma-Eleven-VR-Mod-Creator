@@ -7,7 +7,7 @@ public class LocalizationObject : BaseUIController
     [Tooltip("Optional translation key for the button's three-second hover description.")]
     public string descriptionLoc;
     private Text target;
-    private string textSection;
+    [SerializeField] private string textSection;
     private Dropdown dropdown;
     private System.Func<int,string> optionText;
     private LocalizedButtonTooltip tooltip;
@@ -15,7 +15,8 @@ public class LocalizationObject : BaseUIController
     public override void UpdateLocalization()
     {
         if (target && !string.IsNullOrEmpty(targetLoc))
-            target.text = LocalizationManager.GetText(targetLoc, textSection ?? gameObject.scene.name);
+            target.text = LocalizationManager.GetText(targetLoc,
+                string.IsNullOrEmpty(textSection) ? gameObject.scene.name : textSection);
         if (dropdown && optionText != null)
         {
             for (int i = 0; i < dropdown.options.Count; i++)

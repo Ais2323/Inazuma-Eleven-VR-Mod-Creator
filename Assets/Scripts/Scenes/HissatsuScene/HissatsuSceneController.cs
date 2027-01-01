@@ -216,7 +216,7 @@ public sealed partial class HissatsuSceneController : MonoBehaviour
     }
     void OnApplicationFocus(bool value){focused=value;if(value&&playing)BeginAudioPlayback();if(previewCamera!=null)previewCamera.enabled=value&&isActiveAndEnabled&&active!=null;}
     void OnApplicationPause(bool value){OnApplicationFocus(!value);}
-    void OnEnable(){if(pendingAuthoredSelection!=null)StartCoroutine(CompleteMotionReturn());}
-    void OnDisable(){if(clearDialog!=null)clearDialog.SetActive(false);StopAudio();infoTranslation?.Cancel();ticket++;categoryTicket++;playing=false;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
+    void OnEnable(){RefreshCliFonts();if(pendingAuthoredSelection!=null)StartCoroutine(CompleteMotionReturn());}
+    void OnDisable(){telopCancellation?.Cancel();if(clearDialog!=null)clearDialog.SetActive(false);StopAudio();infoTranslation?.Cancel();ticket++;categoryTicket++;playing=false;if(clipSkillPicker!=null)clipSkillPicker.Close();if(previewCamera!=null)previewCamera.enabled=false;}
     void OnDestroy(){ClearTelop();audioPlayback?.Dispose();ClearImportedPreviews();if(displayMaterial!=null){if(display!=null)display.material=previousDisplayMaterial;Destroy(displayMaterial);}ticket++;foreach(var entry in cache.Values)entry.Dispose();cache.Clear();stadium?.Dispose();if(previewCamera!=null)previewCamera.targetTexture=null;if(texture!=null){texture.Release();Destroy(texture);}}
 }

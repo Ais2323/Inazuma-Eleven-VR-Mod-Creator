@@ -133,7 +133,7 @@ public sealed partial class UniformMakerController
             if (controls.Import != null) controls.Import.onClick.AddListener(() => ImportFbxPart(kind));
             controls.ExportFbx = root.Find("ExportFbx")?.GetComponent<Button>();
             if (controls.ExportFbx != null) controls.ExportFbx.onClick.AddListener(() => ExportPartFbx(kind));
-            EnsureSpmControl(root);
+
             if (controls.Select != null) controls.Select.onClick.AddListener(() => OpenModelSelect(kind));
             controls.Export = partsPanel.Find(kind + "Export")?.GetComponent<Button>();
             if (controls.Export != null) controls.Export.onClick.AddListener(() => ExportPart(kind));

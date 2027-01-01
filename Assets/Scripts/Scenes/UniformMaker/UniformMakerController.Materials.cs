@@ -5,11 +5,6 @@ using UnityEngine.UI;
 
 public sealed partial class UniformMakerController
 {
-    static void EnsureSpmControl(Transform root)
-    {
-        if (root.Find("SpmTex") != null || root.Find("SkinTex") == null) return;
-        var spm = Instantiate(root.Find("SkinTex").gameObject, root, false); spm.name = "SpmTex";
-    }
 
     void ClearMaterialRows(PartControls controls)
     {
@@ -70,14 +65,7 @@ public sealed partial class UniformMakerController
 
     void AddTextureLabel(Transform parent, string name)
     {
-        var label = parent.Find("TextureName")?.GetComponent<Text>();
-        if (label == null) {
-            var go = new GameObject("TextureName", typeof(RectTransform), typeof(CanvasRenderer), typeof(Text)); go.transform.SetParent(parent, false);
-            label = go.GetComponent<Text>(); label.font = modelPageInput.textComponent.font; label.fontSize = 12;
-            label.alignment = TextAnchor.LowerCenter; label.color = Color.black; label.raycastTarget = false;
-            label.resizeTextForBestFit = true; label.resizeTextMinSize = 8; label.resizeTextMaxSize = 12;
-            var rect = (RectTransform)label.transform; rect.anchorMin = Vector2.zero; rect.anchorMax = Vector2.one; rect.offsetMin = new Vector2(2, 0); rect.offsetMax = new Vector2(-2, -2);
-        }
+        var label = parent.Find("TextureName").GetComponent<Text>();
         label.text = name;
     }
 }

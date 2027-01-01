@@ -122,10 +122,7 @@ public partial class CharacterInfoController
         var group = skillsParent.Find("Status");
         if (group == null) return;
         var header = skillsParent.Find("StatusHeader");
-        fantasyHeader = Instantiate(header.Find("StatusSubHeader"), header, false);
-        fantasyHeader.name = "FantasyHeader";
-        LocalizationObject.BindText(fantasyHeader.GetComponent<Text>(), "StatusFantasy", "CharacterMaker");
-        StatColumn(fantasyHeader, 0.76f, 1);
+        fantasyHeader = header.Find("FantasyHeader");
         staminaRow = group.Find("stamina");
         resetStats = skillsParent.Find("ResetStats").GetComponent<Button>();
         resetStats.onClick.AddListener(() => {
@@ -143,10 +140,7 @@ public partial class CharacterInfoController
         for (int i = 0; i < 8; i++) {
             var row = group.Find(CharacterIdentityCatalog.StatNames[i]);
             int index = i;
-            var primary = row.Find("Main").GetComponent<InputField>();
-            var fantasy = fantasyInputs[i] = i == 7 ? primary : Instantiate(primary, row, false);
-            if (i != 7) fantasy.name = "Fantasy";
-            StatColumn(fantasy.transform, 0.76f, 1);
+            var fantasy = fantasyInputs[i] = row.Find(i == 7 ? "Main" : "Fantasy").GetComponent<InputField>();
             fantasy.onEndEdit.AddListener(text => {
                 var card = SelectedTechnique;
                 if (!showFantasy || card == null || !ReferenceEquals(card, displayedStats)) return;
@@ -175,6 +169,7 @@ public partial class CharacterInfoController
                 });
             }
         }
+        LayoutStats(false);
     }
 
     void RefreshStats(CharacterTechniqueSettings card)

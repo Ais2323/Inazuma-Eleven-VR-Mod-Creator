@@ -14,14 +14,15 @@ public class StartSceneUIController : BaseUIController
     public string endSceneName;
 
     public string path = "";
-    public bool fantasyMods;
+    public bool fantasyMods, telopMaker;
+    string FolderHint => telopMaker ? "TelopMakerHint" : fantasyMods ? "FantasyModsHint" : "dirPlaceholder";
 
     void Awake()
     {
-        if (fantasyMods) {
-            path = FantasyCharacterStats.Folder;
+        if (fantasyMods || telopMaker) {
+            path = telopMaker ? TelopMakerCli.Folder : FantasyCharacterStats.Folder;
             dirInputField.SetTextWithoutNotify(path);
-            dirInputField.onEndEdit.AddListener(SaveModsPath);
+            dirInputField.onEndEdit.AddListener(SaveOptionalPath);
             return;
         }
         dirInputField.text = SettingManager.Settings["path"];
@@ -34,9 +35,19 @@ public class StartSceneUIController : BaseUIController
         
     }
 
-    void SaveModsPath(string input)
+    void SaveOptionalPath(string input)
     {
         string folder = input.Trim().Trim('"');
+        if (telopMaker) {
+            if (folder.Length > 0 && !TelopMakerCli.Available(folder)) {
+                dirInputField.SetTextWithoutNotify(path = TelopMakerCli.Folder);
+                AppLog.Warning(LocalizationManager.GetText("InvalidTelopMaker", "SettingScene"));
+                return;
+            }
+            dirInputField.SetTextWithoutNotify(path = folder);
+            SettingManager.UpdateInfo(TelopMakerCli.PathKey, folder);
+            return;
+        }
         if (folder.Length > 0 && !FantasyCharacterStats.Exists(folder)) {
             dirInputField.SetTextWithoutNotify(path = FantasyCharacterStats.Folder);
             AppLog.Warning(LocalizationManager.GetText("InvalidFantasyMods", "SettingScene"));
@@ -49,7 +60,7 @@ public class StartSceneUIController : BaseUIController
 
     public override void UpdateLocalization()
     {
-        DirPlaceholderText.text = LocalizationManager.GetText(fantasyMods ? "FantasyModsHint" : "dirPlaceholder");
+        DirPlaceholderText.text = LocalizationManager.GetText(FolderHint);
         BrowseText.text = LocalizationManager.GetText("browse");
         if (LoadDump) LoadDump.text = LocalizationManager.GetText("loadDump");
     }
@@ -63,10 +74,10 @@ public class StartSceneUIController : BaseUIController
     public void OnClickBrowse()
     {
         // 異步或同步開啟
-        string[] paths = StandaloneFileBrowser.OpenFolderPanel(LocalizationManager.GetText(fantasyMods ? "FantasyModsHint" : "dirPlaceholder"), path, false);
+        string[] paths = StandaloneFileBrowser.OpenFolderPanel(LocalizationManager.GetText(FolderHint), path, false);
 
         if (paths == null || paths.Length == 0) return;
-        if (fantasyMods) SaveModsPath(paths[0]);
+        if (fantasyMods || telopMaker) SaveOptionalPath(paths[0]);
         else dirInputField.text = paths[0];
     }
 

@@ -13,6 +13,7 @@ public partial class CharacterVoiceController
 
     void Start()
     {
+        voicePartClose.onClick.AddListener(CloseVoicePartPanel);
         if (voiceSettingButton != null) voiceSettingButton.onClick.AddListener(OnClickVoiceSetting);
         if (voiceCloseButton != null) voiceCloseButton.onClick.AddListener(OnClickCloseVoiceSetting);
         if (voiceTypeButtons != null)

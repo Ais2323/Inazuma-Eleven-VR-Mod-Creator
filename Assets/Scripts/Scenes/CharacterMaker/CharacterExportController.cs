@@ -5,29 +5,30 @@ using System.Linq;
 using SFB;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.SceneManagement;
+
 
 public sealed class CharacterExportController : BaseUIController
 {
     public Camera viewCamera;
-    UniformMakerController outfit;
+    [SerializeField] UniformMakerController outfit;
     CharacterExportCatalog catalog;
     UniformMakerDocument kit;
     UniformCatalog.ModelOption clothes;
     string player, kitName, id;
     int tab, page, uniform, side, role;
     uint? shoes;
-    InputField search;
-    Button previous, next, load, export;
-    Text status, counter;
-    readonly Button[] bodies=new Button[8];
-    readonly Slider[] rgb=new Slider[3];
-    readonly Text[] values=new Text[3];
-    Image swatch;
-    readonly List<Button> tabs = new(), variants = new(), rows = new();
+    [SerializeField] InputField search;
+    [SerializeField] Button previous, next, load, export;
+    [SerializeField] Text status, counter;
+    [SerializeField] Button[] bodies=new Button[8];
+    [SerializeField] Slider[] rgb=new Slider[3];
+    [SerializeField] Text[] values=new Text[3];
+    [SerializeField] Image swatch;
+    [SerializeField] List<Button> tabs = new(), variants = new(), rows = new();
     readonly List<(string label,Action choose)> options = new(), results = new();
-    readonly Color panel = new Color32(42,46,53,255), accent = new Color32(20,115,144,255);
-    Font font;
+
+    [SerializeField] Button resetView, back, defaultBody;
+
     static string T(string key) => LocalizationManager.GetText("Full"+key);
 
     string displayLanguage;
@@ -35,7 +36,7 @@ public sealed class CharacterExportController : BaseUIController
 
     protected override void Start()
     {
-        BuildUI();
+        BindUI();
         displayLanguage=LocalizationManager.NowLoc;
         base.Start();
         Loading.Perform(Initialize,"LoadingInitialize");
@@ -45,6 +46,7 @@ public sealed class CharacterExportController : BaseUIController
     {
         if(displayLanguage==LocalizationManager.NowLoc || catalog==null || id==null)return;
         displayLanguage=LocalizationManager.NowLoc;
+        Caption(load).text=T(tab==0?"LoadPlayer":"LoadKit");
         catalog.RefreshNames();
         if(!loadedPlayer)player=catalog.Names[id];
         UpdateStatus();
@@ -100,40 +102,6 @@ public sealed class CharacterExportController : BaseUIController
         for(int i=0;i<3;i++)values[i].text=rgb[i].value.ToString("0");
     }
 
-    void BuildAppearance(Transform right)
-    {
-        LocalizedLabel(Box(right,"Body",0,.16f,.4f,.065f),"Body");
-        LocalizedButton(right,"Default",.4f,.16f,.6f,.065f,()=>Loading.Perform(()=>ChangeBody(0),"LoadingModel"));
-        for(int i=0;i<8;i++){
-            int type=i+1;
-            bodies[i]=ButtonAt(right,type.ToString(),i%4*.25f,.225f+i/4*.07f,.25f,.07f,
-                ()=>Loading.Perform(()=>ChangeBody(type),"LoadingModel"));
-        }
-        Label(Box(right,"Skin",0,.37f,.52f,.065f),LocalizationManager.GetText("SkinColor"));
-        swatch=Box(right,"Swatch",.52f,.37f,.48f,.065f).gameObject.AddComponent<Image>();
-        for(int i=0;i<3;i++){
-            float y=.435f+i*.06f;
-            Label(Box(right,"Channel",0,y,.14f,.06f),"RGB"[i].ToString(),16);
-            values[i]=Label(Box(right,"Value",.78f,y,.22f,.06f),"",16);
-            var track=Box(right,"Slider",.14f,y,.64f,.06f);
-            track.gameObject.AddComponent<Image>().color=panel;
-            Box(track,"Bar",0,.22f,1,.56f).gameObject.AddComponent<Image>().color=
-                i==0?new Color32(240,104,100,255):i==1?new Color32(93,201,127,255):new Color32(88,165,242,255);
-            var handle=Box(track,"Handle",0,0,0,1);
-            handle.sizeDelta=new Vector2(12,0);
-            var slider=rgb[i]=track.gameObject.AddComponent<Slider>();
-            slider.targetGraphic=handle.gameObject.AddComponent<Image>();
-            slider.handleRect=handle;
-            slider.maxValue=255;
-            slider.wholeNumbers=true;
-            slider.onValueChanged.AddListener(_=>{
-                if(id==null)return;
-                UpdateSwatch();
-                catalog.Skin=swatch.color;
-                outfit.SetFullBodySkin(catalog.Skin);
-            });
-        }
-    }
 
     string KitLabel(int index) => catalog.Uniforms.Name(catalog.Uniforms.Entries[index],UniformCatalog.Locale);
     string ShoeLabel(uint? key)
@@ -245,124 +213,48 @@ public sealed class CharacterExportController : BaseUIController
         },"LoadingExport");
     }
 
-    static RectTransform Box(Transform parent,string name,float x,float y,float w,float h)
-    {
-        var r=new GameObject(name,typeof(RectTransform)).GetComponent<RectTransform>();
-        r.SetParent(parent,false);
-        r.anchorMin=new Vector2(x,1-y-h);r.anchorMax=new Vector2(x+w,1-y);
-        r.offsetMin=new Vector2(3,3);r.offsetMax=new Vector2(-3,-3);
-        return r;
-    }
+    static Text Caption(Button b) => b.GetComponentInChildren<Text>(true);
 
-    Text Label(RectTransform rect,string value,int size=19)
+    void BindUI()
     {
-        var t=rect.gameObject.AddComponent<Text>();
-        t.font=font;t.text=value;t.fontSize=size;t.alignment=TextAnchor.MiddleCenter;
-        t.resizeTextForBestFit=true;t.resizeTextMinSize=10;t.resizeTextMaxSize=size;
-        t.raycastTarget=false;t.supportRichText=false;
-        return t;
-    }
-
-    Text LocalizedLabel(RectTransform rect,string key,int size=19)
-    {
-        var label=Label(rect,"",size);
-        LocalizationObject.BindText(label,"Full"+key,"Common");
-        return label;
-    }
-
-    Button LocalizedButton(Transform parent,string key,float x,float y,float w,float h,Action action,bool primary=false)
-    {
-        var button=ButtonAt(parent,key,x,y,w,h,action,primary);
-        LocalizationObject.BindText(Caption(button),"Full"+key,"Common");
-        return button;
-    }
-
-    static Text Caption(Button b)=>b.GetComponentInChildren<Text>(true);
-    Button ButtonAt(Transform parent,string label,float x,float y,float w,float h,Action action,bool primary=false)
-    {
-        var rect=Box(parent,label,x,y,w,h);
-        var image=rect.gameObject.AddComponent<Image>();
-        var b=rect.gameObject.AddComponent<Button>();b.targetGraphic=image;
-        var colors=b.colors;
-        colors.normalColor=primary?accent:new Color32(68,75,86,255);
-        colors.highlightedColor=new Color32(48,129,152,255);
-        colors.selectedColor=colors.normalColor;
-        colors.pressedColor=panel;colors.disabledColor=primary||label=="<"||label==">"?panel:accent;
-        b.colors=colors;
-        Label(Box(rect,"Text",0,0,1,1),label);
-        b.onClick.AddListener(()=>{if(!Loading.IsRunning)action();});
-        return b;
-    }
-
-    internal void BuildUI()
-    {
-        font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        gameObject.AddComponent<Image>().color=new Color32(28,31,36,255);
-        LocalizedLabel(Box(transform,"Title",0,0,.25f,.08f),"Title",24);
-        LocalizedButton(transform,"Reset",.26f,0,.16f,.08f,()=>outfit.FrameFullBody());
-        export=LocalizedButton(transform,"Export",.75f,0,.15f,.08f,Export,true);
-        LocalizationObject.Describe(export,"FullExportDescription");
-        export.interactable=false;
-        LocalizedButton(transform,"Back",.90f,0,.1f,.08f,()=>ScenePageCache.Open("MainScene"));
-        var left=Box(transform,"Library",0,.08f,.25f,.92f);
-        left.gameObject.AddComponent<Image>().color=panel;
-        string[] categories={"Player","Kit","Clothes","Shoes"};
-        float width=1f/categories.Length;
-        for(int i=0;i<categories.Length;i++){
-            int k=i;
-            tabs.Add(LocalizedButton(left,categories[i],i*width,0,width,.07f,()=>Show(k)));
+        void Bind(Button button, Action action)
+        {
+            button.onClick.AddListener(() => { if (!Loading.IsRunning) action(); });
         }
-        var input=Box(left,"Filter",0,.07f,1,.07f);
-        input.gameObject.AddComponent<Image>().color=Color.white;
-        search=input.gameObject.AddComponent<InputField>();
-        search.textComponent=Label(Box(input,"Query",.02f,0,.96f,1),"");
-        search.textComponent.color=Color.black;
-        search.textComponent.alignment=TextAnchor.MiddleLeft;
-        search.textComponent.resizeTextForBestFit=false;
-        var hint=LocalizedLabel(Box(input,"Hint",0,0,1,1),"Search");hint.color=Color.gray;
-        search.placeholder=hint;search.onValueChanged.AddListener(Filter);
-        load=ButtonAt(left,T("LoadPlayer"),0,.14f,1,.07f,Open,true);
-        LocalizationObject.Describe(load,"FullLoadDescription");
-        for(int i=0;i<12;i++){
-            int k=i;
-            rows.Add(ButtonAt(left,"",0,.21f+i*.06f,1,.06f,()=>{
-                int index=page*rows.Count+k;
-                if(index<results.Count)Loading.Perform(results[index].choose,"LoadingModel");
-            }));
+        void BindList(IList<Button> buttons, Action<int> action)
+        {
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                int index = i;
+                Bind(buttons[i], () => action(index));
+            }
         }
-        previous=ButtonAt(left,"<",0,.93f,.24f,.07f,()=>Page(page-1));
-        counter=Label(Box(left,"Page",.24f,.93f,.52f,.07f),"");
-        next=ButtonAt(left,">",.76f,.93f,.24f,.07f,()=>Page(page+1));
-        var right=Box(transform,"Selection",.75f,.08f,.25f,.92f);
-        right.gameObject.AddComponent<Image>().color=panel;
-        string[] modes={"Home","Away","PlayerRole","Keeper"};
-        for(int i=0;i<4;i++){
-            int k=i;
-            variants.Add(LocalizedButton(right,modes[i],(i%2)*.5f,(i/2)*.08f,.5f,.08f,()=>{
-                if(catalog==null)return;
-                if(k<2)side=k;else role=k-2;
-                Loading.Perform(()=>Refresh(),"LoadingModel");
-            }));
-        }
-        BuildAppearance(right);
-        status=Label(Box(right,"Info",.04f,.63f,.92f,.22f),"",17);
-        status.alignment=TextAnchor.UpperLeft;
-        LocalizedLabel(Box(right,"Help",.04f,.86f,.92f,.13f),"Help",16);
-        var screen=Box(transform,"Preview",.25f,.08f,.5f,.92f);
-        var view=screen.gameObject.AddComponent<PreviewCameraController>();
-        view.allowPan=true;view.previewCamera=viewCamera;
-        viewCamera.clearFlags=CameraClearFlags.SolidColor;
-        viewCamera.backgroundColor=new Color32(91,108,129,255);
-        viewCamera.fieldOfView=35;viewCamera.nearClipPlane=.01f;
-        var display=new GameObject("DisplayCamera").AddComponent<Camera>();
-        SceneManager.MoveGameObjectToScene(display.gameObject,gameObject.scene);
-        display.cullingMask=0;
-        display.depth=-100;
-        display.clearFlags=CameraClearFlags.SolidColor;
-        display.backgroundColor=panel;
-        var root=new GameObject("ExportModel");
-        SceneManager.MoveGameObjectToScene(root,gameObject.scene);
-        outfit=root.AddComponent<UniformMakerController>();outfit.enabled=false;
-        outfit.modelParent=root.transform;outfit.preview=view;
+        Bind(resetView, () => outfit.FrameFullBody());
+        Bind(export, Export);
+        Bind(back, () => ScenePageCache.Open("MainScene"));
+        Bind(load, Open);
+        Bind(previous, () => Page(page - 1));
+        Bind(next, () => Page(page + 1));
+        Bind(defaultBody, () => Loading.Perform(() => ChangeBody(0), "LoadingModel"));
+        search.onValueChanged.AddListener(Filter);
+        BindList(tabs, index => Show(index));
+        BindList(rows, row => {
+            int index = page * rows.Count + row;
+            if (index < results.Count) Loading.Perform(results[index].choose, "LoadingModel");
+        });
+        BindList(variants, index => {
+            if (catalog == null) return;
+            if (index < 2) side = index;
+            else role = index - 2;
+            Loading.Perform(() => Refresh(), "LoadingModel");
+        });
+        BindList(bodies, index => Loading.Perform(() => ChangeBody(index + 1), "LoadingModel"));
+        foreach (var slider in rgb)
+            slider.onValueChanged.AddListener(_ => {
+                if (id == null) return;
+                UpdateSwatch();
+                catalog.Skin = swatch.color;
+                outfit.SetFullBodySkin(catalog.Skin);
+            });
     }
 }

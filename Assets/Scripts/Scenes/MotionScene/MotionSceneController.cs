@@ -54,6 +54,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   else if(MotionEditorSession.Source!=null){var source=MotionEditorSession.Source;MotionEditorSession.Source=null;MotionMakerDocument imported=null;yield return MotionRuntime.Import(source,modelParent,previewCamera,d=>imported=d,()=>!isActiveAndEnabled);if(imported!=null)yield return LoadDocument(imported,null);}
   else yield return LoadDocument(MotionMakerDocument.New(),null);
  }
+ [SerializeField] GameObject cameraSettings, characterSettings;
  void Bind(){
   InitializeExpressions();
   BindFbxActions();
@@ -210,9 +211,11 @@ public sealed partial class MotionSceneController : MonoBehaviour {
   var shownPosition=aiming?Origin:o!=null&&bone!=""&&o.lockBoneLength&&Hip(o,bone)?o.Pose("",frame).position:p.position;
   for(int i=0;i<3;i++){if(!positionInputs[i].isFocused)positionInputs[i].SetTextWithoutNotify(Number(shownPosition[i]));if(!rotationInputs[i].isFocused)rotationInputs[i].SetTextWithoutNotify(Number(p.rotation.eulerAngles[i]));positionInputs[i].interactable=TransformEditable&&(aiming||!(bone!=""&&o.lockBoneLength&&!Hip(o,bone)));rotationInputs[i].interactable=TransformEditable;}
   bool person=o?.kind==MotionObjectKind.Character,cam=o?.kind==MotionObjectKind.Camera;
-  if(fbxActions)fbxActions.SetActive(person&&bone==""&&Effects==null);
-  boneLock.gameObject.SetActive(person);boneLock.SetIsOnWithoutNotify(o?.lockBoneLength??true);roleDropdown.gameObject.SetActive(person);roleDropdown.SetValueWithoutNotify((int)(o?.role??0));appearanceButton.gameObject.SetActive(person&&bone=="");
-  foreach(var field in new[]{fovInput,nearInput,farInput})field.gameObject.SetActive(cam);
+  characterSettings.SetActive(person&&Effects==null);
+  cameraSettings.SetActive(cam);
+  if(fbxActions)fbxActions.SetActive(bone=="");
+  boneLock.gameObject.SetActive(person);boneLock.SetIsOnWithoutNotify(o?.lockBoneLength??true);roleDropdown.SetValueWithoutNotify((int)(o?.role??0));appearanceButton.gameObject.SetActive(person&&bone=="");
+
   fovInput.SetTextWithoutNotify(Number(p.fov));nearInput.SetTextWithoutNotify(Number(o?.nearClip??.01f));farInput.SetTextWithoutNotify(Number(o?.farClip??5000));
   if(!lengthInput.isFocused)lengthInput.SetTextWithoutNotify(Number(doc.Duration));timeSlider.maxValue=doc.lengthFrames;timeSlider.SetValueWithoutNotify(frame);timeText.text=$"{frame} / {doc.lengthFrames} ({frame/60f:0.00} / {doc.Duration:0.00} s)";
   keyText.text=(ExpressionTimelineLabel??Effects?.ColorTimelineLabel??(KeyBone==""?(o?.name??""):KeyBone))+(selectedKeys.Count>0?" / "+T("MotionSelectedKeys")+selectedKeys.Count:"");keyFrameInput.SetTextWithoutNotify((selectedKey>=0?selectedKey:frame).ToString());
@@ -228,7 +231,7 @@ public sealed partial class MotionSceneController : MonoBehaviour {
  void Evaluate(){if(runtime==null||doc==null)return;if(!shotView.isOn){previewCamera.transform.SetPositionAndRotation(freePosition,freeRotation);previewCamera.fieldOfView=35;previewCamera.nearClipPlane=.01f;previewCamera.farClipPlane=5000;}runtime.Evaluate(frame,shotView.isOn);DrawGizmos();}
  void Update(){
   if(doc==null||!Application.isFocused||Loading.IsRunning)return;UpdateTexture();
-  if(fbxModal){UpdateFbxPreview();return;}
+  if(fbxModal&&fbxModal.activeSelf){UpdateFbxPreview();return;}
   if(timePanel!=null&&timePanel.activeSelf){if(Keyboard.current?.escapeKey.wasPressedThisFrame==true)timePanel.SetActive(false);return;}
   if(Effects?.AssetPreviewOpen==true)return;
   if(playing){lastFrame+=Time.unscaledDeltaTime*60;frame=Mathf.Min(doc.lengthFrames,Mathf.FloorToInt(lastFrame));if(frame>=doc.lengthFrames)playing=false;Evaluate();if(!TextFocus)RefreshInspector();}

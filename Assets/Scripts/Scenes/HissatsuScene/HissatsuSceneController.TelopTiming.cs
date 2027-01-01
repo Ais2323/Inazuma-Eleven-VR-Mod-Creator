@@ -5,23 +5,10 @@ using UnityEngine;
 using UnityEngine.UI;
 
 public sealed partial class HissatsuSceneController {
-    InputField telopStartInput,telopEndInput;Button telopTimingReset;RawImage telopPlayback;
-    Component[] InitializeTelopTiming(Transform parent){
-        var controls=new List<Component>();
-        void Label(string key,int height=24){var label=Instantiate(skillNameInput.textComponent,parent,false);PrepareTelopLabel(label,key);label.horizontalOverflow=HorizontalWrapMode.Wrap;TelopHeight(label.gameObject,height);controls.Add(label);}
-        InputField Input(bool start){
-            var input=Instantiate(skillNameInput,parent,false);input.name=start?"TelopStartTime":"TelopEndTime";DisableTelopLocalization(input.gameObject);input.onValueChanged=new InputField.OnChangeEvent();input.onEndEdit=new InputField.EndEditEvent();input.contentType=InputField.ContentType.DecimalNumber;input.lineType=InputField.LineType.SingleLine;
-            if(input.placeholder is Text placeholder)placeholder.text=TelopLabel("HissatsuTelopOriginalTime");
-            TelopHeight(input.gameObject,28);input.onEndEdit.AddListener(value=>SetTelopTime(start,value));controls.Add(input);return input;
-        }
-        Label("HissatsuTelopTimingHint",48);Label("HissatsuTelopStart");telopStartInput=Input(true);Label("HissatsuTelopEnd");telopEndInput=Input(false);
-        telopTimingReset=Instantiate(autoTranslateButton,parent,false);DisableTelopLocalization(telopTimingReset.gameObject);PrepareTelopLabel(telopTimingReset.GetComponentInChildren<Text>(),"HissatsuTelopResetTiming");telopTimingReset.onClick=new Button.ButtonClickedEvent();telopTimingReset.onClick.AddListener(ResetTelopTiming);TelopHeight(telopTimingReset.gameObject,28);controls.Add(telopTimingReset);
-        if(display!=null){
-            var box=new GameObject("TelopPlayback",typeof(RectTransform));box.layer=display.gameObject.layer;box.transform.SetParent(display.transform,false);var rect=(RectTransform)box.transform;rect.anchorMin=new Vector2(.08f,.03f);rect.anchorMax=new Vector2(.92f,.30f);rect.offsetMin=rect.offsetMax=Vector2.zero;
-            var image=new GameObject("Title",typeof(RectTransform),typeof(RawImage),typeof(AspectRatioFitter));image.layer=display.gameObject.layer;image.transform.SetParent(box.transform,false);telopPlayback=image.GetComponent<RawImage>();telopPlayback.raycastTarget=false;image.GetComponent<AspectRatioFitter>().aspectMode=AspectRatioFitter.AspectMode.FitInParent;image.SetActive(false);
-        }
-        return controls.ToArray();
-    }
+    [SerializeField] InputField telopStartInput,telopEndInput;
+    [SerializeField] Button telopTimingReset;
+    [SerializeField] RawImage telopPlayback;
+
     void SetTelopTime(bool start,string text){
         if(Sequence==null)return;
         if(string.IsNullOrWhiteSpace(text)){ResetTelopTiming();return;}
