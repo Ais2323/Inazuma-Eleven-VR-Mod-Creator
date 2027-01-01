@@ -58,8 +58,11 @@ Additionally, select "Inazuma Fantasy" as the "Export type" under "Merge Export"
 ## Supports Hissatsu Telop Maker
 <img width="955" height="533" alt="image" src="https://github.com/user-attachments/assets/78c215da-7076-4914-86a1-e34ffee833a1" />
 
-Requires the path to the folder containing the application.
-Also requires the `HissatsuTelopCLI.exe` executable (found in `HLM_CLI_Addons.zip`) to be installed.
+Install Hissatsu Telop Maker.
+Extract HLM_CLI_Addons.zip into the same folder as HissatsuTelopMaker.exe.
+Select the installation folder in the Mod Creator settings.
+This feature uses the original application's presets and fonts. The CLI alone is not sufficient.
+
 https://github.com/Enhanc3Aiden/HissatsuTelopMaker/
 
 ## Portable settings and translations
