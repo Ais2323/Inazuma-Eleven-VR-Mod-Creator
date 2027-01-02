@@ -14,6 +14,7 @@ public sealed class ModInfoDocument
     public string gameVersion = "", modLink = "", description = "Created with Inazuma Eleven VR Mod Creator";
     public ModExportType exportType;
     public bool forceSeries;
+    public bool exportVrmod;
     public string manualCatalogId = "";
     public int[] ValidateCatalogId()
     {

@@ -401,6 +401,8 @@
         "InvalidCatalogId": "請輸入 1～8191，不可重複。多筆用逗號分隔。",
         "ResetIconOff": "恢復自動產生未選取圖示",
         "ResetIconOffDescription": "移除自訂黑色圖示，改由主圖產生未選取圖示。",
+        "ExportVrmod": "輸出 .vrmod",
+        "ExportVrmodDescription": "將 Inazuma Fantasy 模組打包為單一 .vrmod 檔案。未勾選時輸出資料夾。",
         "ForceSeries": "全部角色、隊服和必殺技強制使用此系列",
         "SaveInfo": "儲存 .infomaker",
         "SaveInfoDescription": "直接寫回已載入的設定檔。從清單移除後可另存新檔。",

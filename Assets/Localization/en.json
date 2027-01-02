@@ -401,6 +401,8 @@
         "InvalidCatalogId": "Enter unique IDs from 1 to 8191, separated by commas.",
         "ResetIconOff": "Auto-generate inactive icon",
         "ResetIconOffDescription": "Remove the custom black icon and generate the inactive icon from the main icon.",
+        "ExportVrmod": "Export .vrmod",
+        "ExportVrmodDescription": "Pack the Inazuma Fantasy mod into a single .vrmod file. Leave unchecked to export a folder.",
         "ForceSeries": "Use this series for all characters, kits and moves",
         "SaveInfo": "Save .infomaker",
         "SaveInfoDescription": "Update the loaded file directly. Remove it from the list to save a copy.",

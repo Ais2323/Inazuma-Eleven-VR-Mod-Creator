@@ -72,7 +72,8 @@ public class LocalizationObject : BaseUIController
     void BindTooltip()
     {
         if (string.IsNullOrWhiteSpace(descriptionLoc)) return;
-        var button = GetComponentInParent<Button>();
+        Selectable button = GetComponentInParent<Button>();
+        if (!button) button = GetComponentInParent<Toggle>();
         if (!button) return;
         tooltip = button.GetComponent<LocalizedButtonTooltip>() ??
             button.gameObject.AddComponent<LocalizedButtonTooltip>();

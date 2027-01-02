@@ -18,6 +18,7 @@ public partial class MergeManager
     string sourceFolder = "", infoPath;
     Dropdown language;
     Toggle force;
+    [SerializeField] Toggle exportVrmod;
     [SerializeField] RawImage preview, offPreview;
     [SerializeField] Button offButton, resetOff;
     CancellationTokenSource translation;
@@ -114,6 +115,7 @@ public partial class MergeManager
         label.resizeTextForBestFit = true;
         label.resizeTextMaxSize = 18;
         LocalizationObject.BindText(label, "ForceSeries", "MergeScene");
+        exportVrmod.onValueChanged.AddListener(v => info.exportVrmod = v);
         force.onValueChanged.AddListener(v => info.forceSeries = v);
         content.Find("Translate").GetComponent<Button>().onClick.AddListener(Translate);
         var iconButton = content.Find("Icon").GetComponent<Button>();
@@ -138,6 +140,7 @@ public partial class MergeManager
 
     void RefreshFormat()
     {
+        exportVrmod.gameObject.SetActive(Fantasy);
         Field("Version").SetTextWithoutNotify(Fantasy ? info.fantasyVersion : info.violaVersion);
         foreach (string name in new[] { "ModLink", "ModLinkLabel", "GameVersion", "GameVersionLabel" })
             infoScroll.content.Find(name).gameObject.SetActive(!Fantasy);
@@ -190,6 +193,7 @@ public partial class MergeManager
         Field("GameVersion").SetTextWithoutNotify(doc.gameVersion);
         Field("ModLink").SetTextWithoutNotify(doc.modLink);
         Field("Description").SetTextWithoutNotify(doc.description);
+        exportVrmod.SetIsOnWithoutNotify(doc.exportVrmod);
         force.SetIsOnWithoutNotify(doc.forceSeries);
         ShowName();
         RefreshIcon();

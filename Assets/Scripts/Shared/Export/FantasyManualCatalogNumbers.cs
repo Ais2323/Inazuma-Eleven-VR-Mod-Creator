@@ -24,6 +24,9 @@ internal static class FantasyManualCatalogNumbers
 
     static HashSet<int> ReadRetailItemNumbers()
     {
+        // MergeScene can start before any maker has initialized the dump paths.
+        if (string.IsNullOrWhiteSpace(DumpDataManager.CommonPath) && !DumpDataManager.ValidateSavedPath())
+            throw new InvalidDataException("Cannot load the item catalog. Check the dump folder: " + DumpDataManager.LastError);
         var reserved = new HashSet<int>();
         string path = CharacterIdentityCatalog.Find(Path.Combine(DumpDataManager.CommonPath, "gamedata/item"), "item_config_");
         var items = CfgTable.Read(File.ReadAllBytes(path), path);

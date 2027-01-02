@@ -84,7 +84,8 @@ public partial class MergeManager : MonoBehaviour
         if (string.IsNullOrWhiteSpace(prefix)) throw new InvalidDataException("模組名稱沒有可用的資料夾字元。");
         string directory = Path.GetFullPath(parent);
         if (!Directory.Exists(directory)) throw new DirectoryNotFoundException(directory);
-        string target = Path.Combine(directory, prefix);
+        bool packed = exportType == ModExportType.InazumaFantasy && settings?.exportVrmod == true;
+        string target = Path.Combine(directory, packed ? prefix + ".vrmod" : prefix);
         if (Directory.Exists(target) || File.Exists(target))
             throw new InvalidDataException("輸出位置已有同名模組：" + target + "。請選擇其他輸出位置；不會自動附加編號或覆蓋原檔。");
         string stage = Path.Combine(directory, ".cmp-" + Guid.NewGuid().ToString("N").Substring(0, 12));
@@ -130,10 +131,15 @@ public partial class MergeManager : MonoBehaviour
             // A newly owned staging folder is moved into a checked sibling, never an existing mod.
             yield return null;
             if (!viola) CharacterFantasyExporter.ValidatePackage(stage, characterIds);
-            if (hasSeries) {
+            if (hasSeries)
                 FantasyLayout.Build(stage, seriesStage, prefix);
-                Directory.Move(seriesStage, target);
-            } else Directory.Move(stage, target);
+            string package = hasSeries ? seriesStage : stage;
+            if (packed) {
+                string pending = Path.Combine(stage, ".archive.tmp");
+                Loading.UpdateText(LocalizationManager.GetText("LoadingExport") + " " + prefix + ".vrmod");
+                yield return VrmodWriter.Write(package, prefix, pending, percent => Loading.UpdateProgress(92 + percent * 7 / 100));
+                File.Move(pending, target);
+            } else Directory.Move(package, target);
             ready(target);
         } finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
     }
