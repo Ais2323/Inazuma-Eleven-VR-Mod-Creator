@@ -19,7 +19,10 @@ namespace G4Composition
             get
             {
                 var playable = new HashSet<uint>(Parameters.Rows.Where(p => p.Name == "CHARA_PARAM_INFO").Select(p => p.UInt(1)));
-                return Base.Rows.Where(r => r.Name == "CHARA_BASE_INFO" && r.Values.Length >= 34 && r.Int(31) == 0 && r.Values.Skip(21).Take(10).Any(v => Convert.ToInt64(v) != 0) && playable.Contains(r.UInt(0)));
+                // Special forms can have their own playable cards, stats and descriptions.
+                return Base.Rows.Where(r => r.Name == "CHARA_BASE_INFO" && r.Values.Length >= 34
+                    && r.Values.Skip(21).Take(10).Any(v => Convert.ToInt64(v) != 0)
+                    && playable.Contains(r.UInt(0)));
             }
         }
         static CfgTable Table(string directory, string prefix)
@@ -108,7 +111,7 @@ namespace G4Composition
             if (settings.StatModifiers?.Length != 7 || settings.Skills?.Length != 9 || settings.UnlockLevels?.Length != 9) throw new InvalidDataException("角色欄位數量錯誤。");
             if (settings.Affinity < 0 || settings.Affinity > 4 || settings.MainPosition < 1 || settings.MainPosition > 4 || settings.SubPosition < 0 || settings.SubPosition > 4) throw new InvalidDataException("屬性／位置超出範圍。");
             for (int i = 0; i < 9; i++) if (settings.Skills[i] != 0 && !catalog.Skills.ContainsKey(settings.Skills[i]) || settings.UnlockLevels[i] < 0 || settings.UnlockLevels[i] > 99) throw new InvalidDataException("招式或解鎖等級無效：" + (i + 1));
-            var source = catalog.Templates.SingleOrDefault(r => r.UInt(0) == settings.TemplateBaseId) ?? throw new InvalidDataException("範本不是可用的普通角色。");
+            var source = catalog.Templates.SingleOrDefault(r => r.UInt(0) == settings.TemplateBaseId) ?? throw new InvalidDataException("範本缺少有效的角色資料、排序／系列資訊或球員卡。");
             var parameter = Single(catalog.Parameters, "CHARA_PARAM_INFO", settings.TemplateParameterId);
             if (parameter.Values.Length < 43 || parameter.UInt(1) != source.UInt(0)) throw new InvalidDataException("能力變體不屬於範本角色。");
             if (!string.Equals(catalog.Face(source), request.TargetRelativePath, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("新增角色的目標骨架必須使用所選範本頭部。");
@@ -130,6 +133,8 @@ namespace G4Composition
             Set(clone, 2, catalog.Base.Rows.Where(r => r.Name == "CHARA_BASE_INFO").Max(r => r.Int(2)) + 1);
             for (int i = 0; i < 3; i++) Set(clone, 3 + i, allocated[3 + i]);
             Set(clone, 6, allocated[2]); Set(clone, 19, allocated[6]);
+            // A newly created player is independent of the template's special form.
+            Set(clone, 31, 0);
             if (clone.Int(21) != 0) Set(clone, 21, catalog.Base.Rows.Where(r => r.Name == "CHARA_BASE_INFO").Max(r => r.Int(21)) + 1);
             int sourceIndex = catalog.Base.Rows.IndexOf(source);
             if (catalog.Base.Rows[sourceIndex + 1].Name != "CHARA_BASE_INFO_REF_BATTLE") throw new InvalidDataException("Missing base battle-reference companion.");

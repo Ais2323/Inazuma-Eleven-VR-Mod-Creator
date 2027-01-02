@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using G4Composition;
 using G4Runtime;
 using UnityEngine;
 using UnityEngine.UI;
@@ -84,6 +85,8 @@ public class CharacterSelectionController : MonoBehaviour
         var seriesPath = Path.Combine("chr", "_face", CharacterManager.SeriesNames[nowSeriesIdx]);
         var fillPath = Path.Combine(DumpDataManager.CommonPath, seriesPath);
         var folder = Directory.GetDirectories(fillPath);
+        // Only the identity picker needs a playable card. Keep every preview in its original slot.
+        var catalog = SelectionTarget == 0 ? CharacterIdentityCatalog.Get() : null;
         totalCount = folder.Length;
         for (int i = 0; i < 16; i++)
         {
@@ -105,7 +108,7 @@ public class CharacterSelectionController : MonoBehaviour
                 var bounds = allRender[allRender.Length - 1].bounds;
                 head.transform.position -= bounds.center;
                 head.transform.SetParent(pivot.transform, false);
-                charactorButtons[i].interactable = true;
+                charactorButtons[i].interactable = catalog == null || catalog.HasPlayerCard(name);
             }
             catch (Exception ex)
             {
@@ -157,6 +160,7 @@ public class CharacterSelectionController : MonoBehaviour
 
     void OnClickCharacterCore(int index)
     {
+        if (!charactorButtons[index].interactable) return;
         if (SelectionTarget == VoiceSelection)
         {
             manager.voiceController.SelectCharacterVoice(showItemParent.GetChild(index).GetChild(0).name);

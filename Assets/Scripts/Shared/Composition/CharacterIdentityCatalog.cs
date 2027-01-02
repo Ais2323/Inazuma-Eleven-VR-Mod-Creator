@@ -85,6 +85,19 @@ namespace G4Composition
             r.UInt(0) == id && r.Int(1) == 0)?.Text(5) ?? "";
         internal string TeamName(Team team, string locale) => team.Id == 0 ? LocalizationManager.GetText("NoTeam") :
             Noun(TextTable(locale, "team_text"), team.TextId);
+        HashSet<string> playerCardIds;
+        internal bool HasPlayerCard(string id)
+        {
+            if (playerCardIds == null)
+            {
+                var players = parameters.Rows.Where(r => r.Name == "CHARA_PARAM_INFO")
+                    .Select(r => r.UInt(1)).ToHashSet();
+                playerCardIds = bases.Rows.Where(r => r.Name == "CHARA_BASE_INFO" && players.Contains(r.UInt(0)))
+                    .Select(r => r.Text(1)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            }
+            return playerCardIds.Contains(id);
+        }
+
         internal CharacterIdentitySettings Load(string id)
         {
             var c = bases.Rows.SingleOrDefault(r => r.Name == "CHARA_BASE_INFO" && string.Equals(r.Text(1), id, StringComparison.OrdinalIgnoreCase));
