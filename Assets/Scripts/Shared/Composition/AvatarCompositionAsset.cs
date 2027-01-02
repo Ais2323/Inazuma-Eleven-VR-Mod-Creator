@@ -53,7 +53,7 @@ namespace G4Composition
                         string channel = match.Groups[1].Value.ToLowerInvariant();
                         Texture2D generated = material.GetTexture(channel == "oc" ? "_OcTex" : channel == "spm" ? "_SpmTex" : "_MainTex") as Texture2D;
                         if (generated != null) ReplacePayload(texture, generated);
-                        else if (channel == "oc") SetConstant(texture, Color.white);
+                        else if (channel == "oc") SetConstant(texture, AvatarHeadBuilder.NeutralOc);
                         else if (channel == "spm") SetConstant(texture, Color.black);
                     }
                 }

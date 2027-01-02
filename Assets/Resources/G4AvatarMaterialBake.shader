@@ -53,7 +53,8 @@ Shader "Hidden/G4/AvatarMaterialBake"
                 float spmMask = saturate(max(spm.r, max(spm.g, spm.b)));
                 // Export base color and illumination maps independently.
                 if (_BakeChannel > 2.5) return fixed4(spmMask, spmMask, spmMask, 1);
-                if (_BakeChannel > 1.5) return fixed4(ocMask, ocMask, ocMask, 1);
+                // Native character OC uses yellow highlights. Keep the blue channel clear.
+                if (_BakeChannel > 1.5) return fixed4(ocMask, ocMask, 0, 1);
                 return fixed4(color.rgb, alpha);
             }
             ENDCG

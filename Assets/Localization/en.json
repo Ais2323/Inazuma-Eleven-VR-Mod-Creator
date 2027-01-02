@@ -78,6 +78,8 @@
         "loadDump": "Load Dump",
         "BodyType": "Body Type",
         "SkinColor": "Skin Color",
+        "MatchHeadColor": "Match Head Color",
+        "MatchHeadColorDescription": "Set skin color from the top-left pixel of the current head texture.",
         "UniformCollar": "Collar",
         "UniformHem": "Hem",
         "UniformSleeve": "Sleeves",

@@ -23,6 +23,7 @@ public partial class CharacterInfoController : MonoBehaviour
         initialized = true;
         InitializeDetails(dumpReady); InitializeSkills(dumpReady); InitializeNewControls();
         BindBodyTypeButtons(); BindUniformCollarButtons(); BindEquipmentButtons(); BindChestSizeButtons();
+        if (matchHeadColorButton != null) matchHeadColorButton.onClick.AddListener(MatchHeadColor);
         RefreshBodySettingButtons(); ExcludeBodyLayerFromIconCamera();
         if (dumpReady) LoadDefaultBodyPreviews();
         if (SkinColor != null) { appliedSkinColor = SkinColor.color; hasAppliedSkinColor = true; }
@@ -39,6 +40,7 @@ public partial class CharacterInfoController : MonoBehaviour
         RefreshAvailability();
         if (initialized && identityCatalog != null && teamLocale != AppLocale()) RefreshIdentityFields();
         if (!initialized || SkinColor == null) return;
+        if (matchHeadColorButton != null) matchHeadColorButton.interactable = HeadTexture != null;
         Color color = SkinColor.color;
         if (hasAppliedSkinColor && ApproximatelySameColor(appliedSkinColor, color)) return;
         appliedSkinColor = color; hasAppliedSkinColor = true;
@@ -68,6 +70,37 @@ public partial class CharacterInfoController : MonoBehaviour
     private string previewUniformStem;
 
     public Image SkinColor;
+    [SerializeField] Button matchHeadColorButton;
+    Texture HeadTexture => manager.headPage != null && manager.headPage.textureImage != null
+        ? manager.headPage.textureImage.texture : null;
+
+    void MatchHeadColor()
+    {
+        Texture source = HeadTexture;
+        if (source == null || SkinColor == null) return;
+
+        // SetTextureImage flips DDS rows. The displayed top left is texel (0, 0).
+        // Sample its centre on the GPU because the preview may be non-readable BC7.
+        RenderTexture previous = RenderTexture.active;
+        RenderTexture sample = RenderTexture.GetTemporary(1, 1, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        Texture2D pixel = null;
+        try
+        {
+            Graphics.Blit(source, sample, Vector2.zero, new Vector2(0.5f / source.width, 0.5f / source.height));
+            RenderTexture.active = sample;
+            pixel = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            pixel.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);
+            Color32 color = pixel.GetPixel(0, 0);
+            color.a = 255;
+            SkinColor.color = color;
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(sample);
+            if (pixel != null) Destroy(pixel);
+        }
+    }
     private Color appliedSkinColor;
     private bool hasAppliedSkinColor;
 

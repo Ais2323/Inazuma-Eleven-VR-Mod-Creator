@@ -11,6 +11,8 @@ namespace G4Composition
 {
     public static class AvatarHeadBuilder
     {
+        internal static readonly Color32 NeutralOc = new Color32(255, 255, 0, 255);
+
         /// <summary>Create a head; the caller manages replacement of the displayed model.</summary>
         public static GameObject Build(AvatarRecipeData data, Transform parent = null, int previewExpression = 0, int previewMouthExpression = 4)
         {
@@ -107,6 +109,27 @@ namespace G4Composition
             }
         }
 
+        private static Texture2D CreateFaceOc(RuntimeHeadResources owner)
+        {
+            // The expression sheet replaces the base material, but the face OC
+            // lives in _facebase rather than the selected skin texture bundle.
+            string path = Path.Combine(DumpDataManager.Dx11Path, "chr", "_face", "20_EDIT", "_facebase", "_facebase.g4tx");
+            if (File.Exists(path))
+            {
+                var maps = G4TextureParser.Parse(File.ReadAllBytes(path), path, new List<string>(), default, false);
+                var oc = maps.Find(map => map.Name == "face_10oc");
+                if (oc != null && oc.Width == 32 && oc.Height == 32 && oc.MipCount == 4 && oc.Format == TextureFormat.BC7)
+                    return owner.Own(CreateFaceTexture(oc, true));
+            }
+
+            var pixels = new Texture2D(32, 32, TextureFormat.RGBA32, 4, true);
+            pixels.SetPixels32(Enumerable.Repeat(NeutralOc, 32 * 32).ToArray());
+            pixels.Apply(true, false);
+            var fallback = CompressNativeAtlas(pixels, true, owner);
+            fallback.name = "face_10oc";
+            return fallback;
+        }
+
         // Native 01_IE1 faces use one 2048x1024, 4x2 expression sheet for both
         // eye_10 and mouth_10. The head shell and ears sample its plain skin edge.
         private static Material CreateSharedFaceMaterial(GameObject face, RuntimeHeadResources owner)
@@ -158,6 +181,7 @@ namespace G4Composition
                 atlas.filterMode = FilterMode.Bilinear;
                 var material = owner.Own(new Material(Resources.Load<Shader>("G4HeadPreview")) { name = "AvatarFace_10" });
                 material.mainTexture = atlas;
+                material.SetTexture("_OcTex", CreateFaceOc(owner));
                 material.SetFloat("_OcDarkness", 1f);
                 material.SetFloat("_SpmStrength", 0f);
                 return material;
@@ -404,7 +428,7 @@ namespace G4Composition
         {
             int size = channel == 1 ? 128 : 512;
             var pixels = new Color32[size * size];
-            Color32 empty = channel == 1 ? (Color32)Color.clear : channel == 2 ? (Color32)Color.white : (Color32)Color.black;
+            Color32 empty = channel == 1 ? (Color32)Color.clear : channel == 2 ? NeutralOc : (Color32)Color.black;
             for (int i = 0; i < pixels.Length; i++) pixels[i] = empty;
             for (int i = 0; i < materials.Count; i++)
             {

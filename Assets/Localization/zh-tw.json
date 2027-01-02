@@ -78,6 +78,8 @@
         "loadDump": "載入來源檔",
         "BodyType": "身體類型",
         "SkinColor": "皮膚顏色",
+        "MatchHeadColor": "參照頭型顏色",
+        "MatchHeadColorDescription": "取目前頭型主貼圖左上角的顏色作為皮膚顏色。",
         "UniformCollar": "隊服領口",
         "UniformHem": "下擺",
         "UniformSleeve": "袖子",
